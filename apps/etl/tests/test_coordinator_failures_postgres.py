@@ -15,6 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import timedelta
+from types import SimpleNamespace
 from uuid import uuid4
 
 import psycopg
@@ -26,6 +27,7 @@ from django.utils import timezone
 
 from etl import ingestion_completion as completion
 from etl import pipeline_runs as pipeline
+from etl import source_snapshots
 from etl.exceptions import AttemptConflictError, StagingIntegrityError
 from etl.models import (
     IngestionCompletionProof,
@@ -41,6 +43,7 @@ from etl.staging_reader import load_source_batch
 from etl.tests.test_ingestion_completion import binding as binding
 from etl.tests.test_ingestion_completion import complete
 from etl.tests.test_pipeline_runs import args as args
+from etl.tests.test_source_failures import gate2_runtime as gate2_runtime
 from etl.tests.test_source_snapshots import store as store
 from etl.tests.test_source_snapshots import workbook
 from etl.tests.test_staging_constraints import staging_postgres as disposable_postgres  # noqa: F401
@@ -627,3 +630,158 @@ def test_snapshot_cleanup_failure_preserves_unsealed_execution_and_recovers(
         assert not re.search(r"\b(?:INSERT|UPDATE|DELETE)\b", sql, re.I)
     assert {k: getattr(acknowledged, k) for k in receipt} == receipt
     assert _completion_state() == sealed and raw_staging() == original_staging
+
+
+@contextmanager
+def _require_read_only_completion(db, monkeypatch):
+    reads = []
+    forbidden = []
+
+    def forbid_source(*args, **kwargs):
+        forbidden.append("snapshot open")
+        pytest.fail("Read-only completion attempted to open the source")
+
+    def observe(execute, sql, params, many, context):
+        # Acknowledgment legitimately locks rows with SELECT ... FOR UPDATE.
+        statement = re.sub(r"\bFOR\s+(?:NO\s+KEY\s+)?UPDATE\b", "", sql, flags=re.I)
+        mutation = re.search(r"\b(?:INSERT|UPDATE|DELETE|MERGE|TRUNCATE|COPY)\b", statement, re.I)
+        if mutation:
+            forbidden.append(mutation.group())
+            pytest.fail("Read-only completion attempted processing DML")
+        if re.match(r"\s*SELECT\b", statement, re.I):
+            reads.append(True)
+        return execute(sql, params, many, context)
+
+    with monkeypatch.context() as patch, db.execute_wrapper(observe):
+        patch.setattr(completion, "open_snapshot_csv", forbid_source)
+        patch.setattr(completion, "open_snapshot_excel", forbid_source)
+        patch.setattr(source_snapshots, "_open_object", forbid_source)
+        yield
+    assert reads and not forbidden
+
+
+@pytest.mark.usefixtures("gate2_runtime")
+@pytest.mark.parametrize(
+    ("kind", "state", "field"),
+    [
+        (kind, state, field)
+        for kind, fields in (
+            ("csv", ("python", "pandas", "numpy")),
+            ("xlsx", ("python", "pandas", "numpy", "openpyxl")),
+        )
+        for state in ("open", "sealed")
+        for field in fields
+    ],
+)
+def test_bound_parser_runtime_mismatch(binding, store, tmp_path, monkeypatch, kind, state, field):
+    db = database()
+    totals = execution_counts()
+    if kind == "xlsx":
+        rows = [
+            ("C001", "M", "Mug", -2, "2026-10-20 14:30:00", 1.25, 17, "Pakistan"),
+            ("C002", "P", "Plate", 3, None, 2.50, 18, "Pakistan"),
+        ]
+        path = workbook(tmp_path, {"Orders": [CANONICAL_COLUMNS, *rows]})
+        StagingIngestion.objects.filter(pk=binding["ingestion_id"]).update(
+            source_kind="EXCEL", source_reference=path.name
+        )
+        binding.update(input_path=path, scope=completion.ExcelScope(path.name, 1, ("Orders",)))
+    original = binding["input_path"].read_bytes()
+    digest = hashlib.sha256(original).hexdigest()
+    proof = completion.bind_file_ingestion(
+        **binding, expected_sha256=digest, expected_batch_count=2, expected_row_count=2
+    )
+    assert proof.pk == binding["ingestion_id"] and proof.execution_key == binding["execution_key"]
+    assert (proof.snapshot_sha256, proof.snapshot_size) == (digest, len(original))
+    snapshot = store / digest
+    assert snapshot.read_bytes() == original
+    if state == "open":
+        stage = completion._stage_with_digest
+        interruption = InterruptedError("stop before staging the second batch")
+
+        def stage_first(*, ingestion_id, batch):
+            if batch.batch_number == 1:
+                raise interruption
+            return stage(ingestion_id=ingestion_id, batch=batch)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(completion, "_stage_with_digest", stage_first)
+            with pytest.raises(InterruptedError) as caught:
+                complete(binding)
+        assert caught.value is interruption
+    else:
+        complete(binding)
+
+    proof.refresh_from_db()
+    assert proof.ingestion.status == ("OPEN" if state == "open" else "COMPLETE")
+    assert (proof.sealed_at is None) == (state == "open")
+    assert proof.ingestion.completed_at == proof.sealed_at
+    if state == "open":
+        assert proof.receipt_digest is None
+    else:
+        assert proof.receipt_digest == completion._receipt_digest(proof)
+    outcomes = [(1, 0), (0, 1)]
+    assert_exact_execution(
+        proof.pk, proof.execution_key, outcomes[:1] if state == "open" else outcomes, totals
+    )
+
+    def persisted():
+        return (
+            _completion_state(),
+            [_raw_snapshot(b) for b in proof.ingestion.batches.order_by("batch_number")],
+            set(
+                TransformationRecordResult.objects.filter(result_payload__isnull=True).values_list(
+                    "pk", flat=True
+                )
+            ),
+        )
+
+    before = persisted()
+    stored = before[0][IngestionCompletionProof][proof.pk]
+    recipe = stored["parser_recipe"]
+    scope = binding["scope"]
+    assert recipe == completion._recipe(scope)
+    # Only replace the coordinator's version provider. The packages and stored recipe stay real.
+    major_minor, patch_level = recipe[field].rsplit(".", 1)
+    changed = f"{major_minor}.{int(patch_level) + 1}"
+    if field == "python":
+        module, provider = "platform", SimpleNamespace(python_version=lambda: changed)
+    else:
+        module, provider = field, SimpleNamespace(__version__=changed)
+    with monkeypatch.context() as patch:
+        patch.setattr(completion, module, provider)
+        assert completion._recipe(scope) == {**recipe, field: changed}
+        with _require_read_only_completion(db, monkeypatch):
+            with pytest.raises(
+                StagingIntegrityError, match=r"\AIncompatible parser recipe or runtime\.\Z"
+            ):
+                complete(binding)
+        assert persisted() == before and snapshot.read_bytes() == original
+
+    assert completion._recipe(scope) == recipe
+    if state == "sealed":
+        with _require_read_only_completion(db, monkeypatch):
+            receipt = complete(binding)
+        assert {k: getattr(receipt, k) for k in stored} == stored
+        assert persisted() == before
+    else:
+        receipt = complete(binding)
+        assert _raw_snapshot(proof.ingestion.batches.get(batch_number=0)) == before[1][0]
+        after = _completion_state()
+        for model in (TransformationAttempt, PipelineRun, TransformationRecordResult):
+            assert {pk: after[model][pk] for pk in before[0][model]} == before[0][model]
+    assert receipt.pk == proof.pk and receipt.execution_key == proof.execution_key
+    assert (receipt.binding_digest, receipt.bound_at) == (proof.binding_digest, proof.bound_at)
+    assert receipt.sealed_at is not None and receipt.receipt_digest == completion._receipt_digest(
+        receipt
+    )
+    assert (receipt.source_batches, receipt.source_rows, receipt.successful_batches) == (2, 2, 2)
+    parent = StagingIngestion.objects.get(pk=proof.pk)
+    assert (
+        parent.status,
+        parent.final_batch_count,
+        parent.final_row_count,
+        parent.completed_at,
+    ) == ("COMPLETE", 2, 2, receipt.sealed_at)
+    assert_exact_execution(proof.pk, proof.execution_key, outcomes, totals)
+    assert snapshot.read_bytes() == original
