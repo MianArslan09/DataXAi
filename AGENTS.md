@@ -310,3 +310,11 @@ Owner-executed verification on November 27 recorded four passes in 12.24 seconds
 Carry forward explicit acceptance boundaries, requirement-to-assertion traceability, false-positive prevention, exact persisted-state comparison and critical self-review before submission. Arrange independent source review before expensive manual verification. Preserve owner-managed baseline fetching and workspace preparation under the applicable authorization. Apply these principles proportionately within existing gates and focused verification.
 
 The worktree is `D:\dataxai-etl-4.7-gate2`, branch `feat/etl-4.7-gate2`, at the Gate 1 merge baseline above. Gate 2 technical and documentation commits, push, PR, candidate CI and merge remain pending. **Volume 4.7 is ready for final integration. Formal closure requires Gate 2 merge and verified integration.** Volume 4.8 awaits separate planning and owner authorization. Current authorization covers only the three acceptance documents and reporting, with the technical file, empty Git index, other worktrees and Excel tracker preserved.
+
+## 2026-11-30 — Current ETL gate and product scope
+
+Volume 4.7 is formally closed and integrated. The owner accepted Volume 4.8 Gate 1 on November 29, 2026. PR #20 merged before the final independent Linux evidence review. Following that review, the owner formally accepted Gate 2 and closed Volume 4.8 on November 30, 2026, within its verified scope and documented limitations. Documentation integration awaits separate owner-controlled Git actions. Earlier integration-pending checkpoints retain their original dates. [Project state](docs/PROJECT_STATE.md#2026-11-30-reconciliation-of-volumes-47-and-48) · [Environment qualification](docs/etl-environment-qualification.md)
+
+Keep the current product scoped to one business with role-based access control. Multi-shop and multi-tenant SaaS belong in Future Enhancements. If the thesis mandates either capability, record the academic requirement for reconciliation. This decision confers no authority to change ETL, authorization or warehouse models.
+
+Volume 4.9, the Final ETL Verification Checkpoint, requires a separately approved bounded plan and owner authorization. Volume 5 remains gated.

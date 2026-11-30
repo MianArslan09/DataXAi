@@ -1974,3 +1974,30 @@ Parser cleanup failure is deliberately injected and post-commit acknowledgment l
 Gate 2 candidate CI remains pending. The accepted worktree is `D:\dataxai-etl-4.7-gate2` on `feat/etl-4.7-gate2` at `01f58f3a15a0a401d0cc1d9d031b34379e815f02`. Technical commit, documentation commit, push, PR, CI and merge remain pending. **Volume 4.7 is ready for final integration and remains open until Gate 2 is merged and integration is verified.** Volume 4.8 awaits separate planning and owner authorization.
 
 This acceptance reconciliation permits only AGENTS.md, PROJECT_STATE.md and PROJECT_ROADMAP.md edits plus lightweight documentation checks. The technical file's pre-edit SHA-256 is `19FC81FB9645CD4A36A71E394AE89DBA275CF224FD8C4220901FB8F02293D3CB`, recorded for comparison after documentation edits. This documentation task performs no test, database, benchmark or Docker execution and authorizes no Git writes or tracker updates.
+
+## 2026-11-30 reconciliation of Volumes 4.7 and 4.8
+
+### Volume 4.7 formally closed
+
+Both accepted gates are integrated. The November 27 checkpoints above retain the decisions and pending actions as they stood on that date.
+
+| Gate | Integrated result | Execution and review provenance |
+| --- | --- | --- |
+| 1 · Real upstream PostgreSQL integration | The coordinator extracted from the seeded upstream PostgreSQL server into a separate disposable application PostgreSQL database. A real client-side source interruption preserved the committed prefix for explicit staged recovery. Merge `01f58f3a15a0a401d0cc1d9d031b34379e815f02`. [PR #18](https://github.com/MianArslan09/DataXAi/pull/18) | Owner execution recorded 9 passes, zero skips, in 270.34 seconds. Authoritative PostgreSQL extraction completion remains deferred. |
+| 2 · File cleanup and recovery | The tests injected a cleanup fault after real CSV/XLSX traversal and resource closure. Committed execution remained unsealed and explicit recovery retained its identities. Merged November 28 at `f65324f1a256ace42fed737fc8e988b560093f0e`. [PR #19](https://github.com/MianArslan09/DataXAi/pull/19) | Owner execution recorded 4 focused PostgreSQL passes in 12.24 seconds with zero failures or skips. Independent source review required zero implementation corrections. |
+
+Independent GitHub job-status verification confirmed that lint, backend tests and Docker build succeeded after the Gate 2 merge. Historical Codex inspection of the pytest log supplied the detailed result of **1,543 passed, 43 skipped in 67.87 seconds**. [Volume 4.7 post-merge CI](https://github.com/MianArslan09/DataXAi/actions/runs/46122312611)
+
+### Volume 4.8 technical integration and acceptance decisions
+
+The owner's technical commit `6627b317457a31bb25fb288b6e3cb402b8d6500e` descends directly from the PR #19 merge. Independent review verified that PR #20 merged November 30 at 14:02:49 PKT as `f8d02e2baf4a183763a1ed2fac0a56ce3203ba2a`. The candidate and merged main share tree `e44f1ff3f0005838d0388aedb7047747342f683e`. The three changed technical files add a qualification script and test coverage, with 1,340 insertions and zero deletions. [PR #20](https://github.com/MianArslan09/DataXAi/pull/20)
+
+- **Gate 1 formally accepted November 29, 2026.** All 47 disposable Linux snapshot-custody cases passed. Independent review verified the 25 JSON artifacts and the canonical report hash chain. The owner reported targeted Docker cleanup.
+- **Gate 2 implementation and independent source review complete.** The owner ran all 20 new cases and 14 focused regressions on Windows. The independently reviewed Windows evidence is accepted. After the technical merge and Codex's documentation report, ChatGPT independently inspected both original Linux backend job logs. All six native cleanup cases, fourteen runtime mismatch cases and fourteen focused regressions passed once per run, with zero required skips and no drift from approved profile L. Full suites each had 1,563 passes, zero failures and 43 historical skips. The candidate took 83.29 seconds and merged main took 81.19 seconds. [Candidate test job](https://github.com/MianArslan09/DataXAi/actions/runs/46386027763/job/141736615701) · [Post-merge test job](https://github.com/MianArslan09/DataXAi/actions/runs/46386914558/job/141739696003)
+- **Gate 2 formally accepted and Volume 4.8 formally closed on November 30, 2026.** The independent technical review found no acceptance-blocking issues. After that review, the owner issued the following decision.
+
+> I formally accept Volume 4.8 Gate 2 and approve the closure of Volume 4.8 within its verified scope and documented limitations. Authorize the final documentation acceptance reconciliation.
+
+Documentation integration remains pending separate owner-controlled Git actions. The qualification guide records the environments, exact evidence identities, skipped-case attribution and limits. [ETL environment qualification](etl-environment-qualification.md)
+
+Volume 4.9 is the next planned checkpoint. Its bounded plan and execution require separate authorization. The loading policy for unknown source timezones and nullable cancellation markers and the staging-to-validation handoff remain open.

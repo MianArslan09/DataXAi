@@ -111,3 +111,9 @@ variability and stage measurements before attributing a cause.
 ## Windows verification checkpoint — 2026-11-25
 
 The owner verified the 22-batch UCI interruption after traversal, explicit recovery and persisted receipt acknowledgment in an isolated PostgreSQL database. The [project-state checkpoint](PROJECT_STATE.md#2026-11-25--volume-453b-evidence-gated-ingestion-completion) records timings, matching digests, the failed first acknowledgment and the successful retry. Native Linux directory-sync evidence and production parser-account isolation remain open. The owner formally accepted the verified bound CSV/Excel scope on 2026-11-25 with these documented limitations; GitHub integration remains pending.
+
+## 2026-11-30 — Snapshot custody and parser compatibility
+
+Volume 4.8 qualified publication and parser access on a disposable native Linux ext4 volume under separate unprivileged accounts. The accepted Gate 1 evidence includes real file and directory synchronization, immutable reuse and descriptor release. Production deployment identities, privileged interference and power-loss durability remain outside that result. [Gate 1 environment and evidence](etl-environment-qualification.md#gate-1-architecture-and-environment)
+
+Both qualified Gate 2 profiles exercised exact recipe binding, including the Python patch version, pandas and NumPy, plus openpyxl for XLSX. Changing any tested version field rejected completion and sealed acknowledgment before opening a snapshot or issuing processing DML. Restoring the original recipe allowed an OPEN ingestion to complete with its committed prefix intact and a sealed ingestion to acknowledge its original receipt. The owner-verified UCI and recovery checkpoint above remains historical evidence. On November 30, 2026, the owner formally accepted Gate 2 and closed Volume 4.8 within these documented limits. [Runtime compatibility and evidence](etl-environment-qualification.md#gate-2-runtime-compatibility-matrix)
