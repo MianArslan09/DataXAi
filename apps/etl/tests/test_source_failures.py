@@ -1,5 +1,15 @@
 """Deterministic source failures; no external database or source service."""
 
+import csv
+import errno
+import json
+import os
+import platform
+import stat
+import sys
+from contextlib import nullcontext
+from importlib import import_module
+from traceback import walk_tb
 from types import SimpleNamespace
 from unittest.mock import Mock
 from xml.etree.ElementTree import ParseError
@@ -576,3 +586,185 @@ def test_supported_pandas_iterator_cleanup_contract():
         assert callable(getattr(chunks, "close", None))
         assert len(list(chunks)) == 1
         chunks.close()
+
+
+_REPORTED_RUNTIME = pytest.StashKey[bool]()
+
+
+@pytest.fixture
+def gate2_runtime(pytestconfig, capsys, record_testsuite_property):
+    """Expose the imports from this pytest process in normal CI logs and focused JUnit XML."""
+    if _REPORTED_RUNTIME in pytestconfig.stash:
+        return
+    packages = (
+        "pandas",
+        "numpy",
+        "openpyxl",
+        "psycopg",
+        "psycopg_binary",
+        "sqlalchemy",
+        "dateutil",
+        "pytz",
+        "tzdata",
+        "et_xmlfile",
+    )
+    versions = {name: import_module(name).__version__ for name in packages}
+    versions.update(
+        os=sys.platform,
+        architecture=platform.machine(),
+        python=platform.python_version(),
+        django=import_module("django").get_version(),
+        psycopg_impl=psycopg.pq.__impl__,
+    )
+    inventory = json.dumps(versions, sort_keys=True)
+    record_testsuite_property("gate2_imported_runtime", inventory)
+    with capsys.disabled():
+        print(f"\nGate 2 imported runtime {inventory}", flush=True)
+    pytestconfig.stash[_REPORTED_RUNTIME] = True
+
+
+def _windows_fixture_in_use(path):
+    """Probe GENERIC_READ / zero sharing / OPEN_EXISTING, closing every successful open."""
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    create = kernel.CreateFileW
+    create.argtypes = (
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.LPVOID,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.HANDLE,
+    )
+    create.restype = wintypes.HANDLE
+    close = kernel.CloseHandle
+    close.argtypes = (wintypes.HANDLE,)
+    close.restype = wintypes.BOOL
+    handle = create(str(path), 0x80000000, 0, None, 3, 0x80, None)
+    if handle == ctypes.c_void_p(-1).value:
+        error = ctypes.get_last_error()
+        if error == 32:  # ERROR_SHARING_VIOLATION
+            return True
+        raise ctypes.WinError(error)
+    if not close(handle):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return False
+
+
+def _assert_native_resource(path, identity, *, held):
+    assert stat.S_ISREG(identity.st_mode) and identity.st_ino
+    assert os.path.samestat(identity, path.stat())
+    if sys.platform == "win32":
+        assert _windows_fixture_in_use(path) is held
+    elif sys.platform.startswith("linux"):
+        matches = []
+        for entry in os.listdir("/proc/self/fd"):
+            try:
+                info = os.fstat(int(entry))
+            except OSError as error:
+                if error.errno != errno.EBADF:
+                    raise
+                continue  # The enumeration's own descriptor can already be closed.
+            if os.path.samestat(identity, info):
+                matches.append(entry)
+        assert bool(matches) is held, f"Fixture descriptors: {matches}"
+    else:
+        pytest.fail("Native file qualification requires Windows or Linux.")
+
+
+def _native_file_fixture(tmp_path, kind, malformed):
+    from zipfile import ZipFile
+
+    from .test_source_snapshots import workbook
+
+    rows = [
+        ("C001", "M", "Mug", -2, "2026-10-20 14:30:00", 1.25, 17, "Pakistan"),
+        ("C002", "P", "Plate", 3, "2026-10-21 14:30:00", 2.50, 18, "Pakistan"),
+    ]
+    if kind == "csv":
+        path = tmp_path / "orders.csv"
+        with path.open("w", encoding="utf-8", newline="") as stream:
+            csv.writer(stream).writerows([CANONICAL_COLUMNS, *rows])
+            if malformed:
+                # Two complete batches before the C tokenizer reaches the unclosed field's EOF.
+                stream.write('C003,P,"' + "x" * (512 * 1024))
+        return csv_source.CsvSource(path, batch_size=1), rows
+
+    path = workbook(tmp_path, {"Orders": [CANONICAL_COLUMNS, *rows]})
+    if malformed:
+        broken = tmp_path / "malformed.xlsx"
+        member = "xl/worksheets/sheet1.xml"
+        with ZipFile(path) as original, ZipFile(broken, "w") as output:
+            assert member in original.namelist()
+            for item in original.infolist():
+                data = original.read(item)
+                if item.filename == member:
+                    assert data.count(b"</sheetData>") == 1
+                    # Put the mismatched tag beyond the read-only XML parser's initial reads.
+                    data = data.replace(b"</sheetData>", b" " * 65536 + b"<bad></sheetData>")
+                output.writestr(item, data)
+        path = broken
+    return excel_source.ExcelSource(path, sheet_names=["Orders"], batch_size=1), rows
+
+
+@pytest.mark.usefixtures("gate2_runtime")
+@pytest.mark.parametrize("mode", ["normal", "early", "malformed"])
+@pytest.mark.parametrize("kind", ["csv", "xlsx"])
+def test_native_file_resource_release(tmp_path, kind, mode):
+    source, rows = _native_file_fixture(tmp_path, kind, mode == "malformed")
+    path = source.path
+    identity = path.stat()
+    _assert_native_resource(path, identity, held=False)
+    with path.open("rb"):
+        _assert_native_resource(path, identity, held=True)
+    _assert_native_resource(path, identity, held=False)
+
+    source_name = f"csv:{path.name}" if kind == "csv" else f"xlsx:{path.name}:Orders"
+    failure = None
+    expectation = pytest.raises(MalformedSourceError) if mode == "malformed" else nullcontext()
+    with expectation as caught, source:
+        # Keep owners, their native-backed stream, and the iterator alive through the final probe.
+        owner = source._reader if kind == "csv" else source._workbook
+        stream = owner.handles.handle if kind == "csv" else source._stream
+        assert os.path.samestat(identity, os.fstat(stream.fileno()))
+        iterator = source.extract()
+        for number, expected in enumerate(rows):
+            batch = next(iterator)
+            assert (batch.source_name, batch.batch_number) == (source_name, number)
+            assert tuple(batch.data.columns) == CANONICAL_COLUMNS
+            assert list(batch.data.itertuples(index=False, name=None)) == [expected]
+            _assert_native_resource(path, identity, held=True)
+            if mode == "early":
+                break  # Leave the live iterator suspended at the first of two rows.
+        if mode == "normal":
+            with pytest.raises(StopIteration):
+                next(iterator)
+        elif mode == "malformed":
+            try:
+                next(iterator)
+            except MalformedSourceError as error:
+                failure = error
+                raise
+            pytest.fail("The malformed third read returned a batch.")
+
+    _assert_native_resource(path, identity, held=False)
+    if mode == "malformed":
+        # Only a failure on the designated next() may satisfy the exceptional context exit.
+        assert failure is not None and caught.value is failure
+        cause = failure.__cause__
+        if kind == "csv":
+            assert isinstance(cause, pd.errors.ParserError) and "EOF inside string" in str(cause)
+            parser_module = "pandas.io.parsers."
+        else:
+            assert isinstance(cause, ParseError) and "mismatched tag" in str(cause)
+            parser_module = "openpyxl.worksheet."
+        # A replacement exception with copied type and text lacks the parser's traceback.
+        assert any(
+            frame.f_globals["__name__"].startswith(parser_module)
+            for frame, _ in walk_tb(cause.__traceback__)
+        )
+    assert stream.closed
+    iterator.close()
