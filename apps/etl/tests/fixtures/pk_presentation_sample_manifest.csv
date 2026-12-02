@@ -1,0 +1,34 @@
+data_row,csv_line,sheet,sheet_row,code,field,injected_value,clean_value,reference_row,isolated_behaviour
+4,6,,,NON_PRODUCT,StockCode,DELIVERY,DELIVERY,,Accepted; non-product line (D5)
+6,8,,,NON_PRODUCT,StockCode,DELIVERY,DELIVERY,,Accepted; non-product line (D5)
+8,10,,,NON_PRODUCT,StockCode,DELIVERY,DELIVERY,,Accepted; non-product line (D5)
+13,15,,,NON_PRODUCT,StockCode,DELIVERY,DELIVERY,,Accepted; non-product line (D5)
+20,22,,,NON_PRODUCT,StockCode,DELIVERY,DELIVERY,,Accepted; non-product line (D5)
+27,29,,,NON_PRODUCT,StockCode,DELIVERY,DELIVERY,,Accepted; non-product line (D5)
+32,34,,,NON_PRODUCT,StockCode,DELIVERY,DELIVERY,,Accepted; non-product line (D5)
+35,37,,,NON_PRODUCT,StockCode,DELIVERY,DELIVERY,,Accepted; non-product line (D5)
+36,38,,,NON_PRODUCT,StockCode,COD-FEE,COD-FEE,,Accepted; non-product line (D5)
+51,53,,,DUPLICATE_ROW,*,,,50,Both rows staged and interpreted as separate positions
+64,66,,,NON_PRODUCT,StockCode,DELIVERY,DELIVERY,,Accepted; non-product line (D5)
+65,67,,,NON_PRODUCT,StockCode,COD-FEE,COD-FEE,,Accepted; non-product line (D5)
+69,71,,,NON_PRODUCT,StockCode,DELIVERY,DELIVERY,,Accepted; non-product line (D5)
+74,76,,,NON_PRODUCT,StockCode,DELIVERY,DELIVERY,,Accepted; non-product line (D5)
+102,104,,,NON_PRODUCT,StockCode,DELIVERY,DELIVERY,,Accepted; non-product line (D5)
+106,108,,,PRICE_UNPARSEABLE,Price,"6,060",6060,,TypeConversionError: the whole batch fails
+111,113,,,NON_PRODUCT,StockCode,DELIVERY,DELIVERY,,Accepted; non-product line (D5)
+122,124,,,NON_PRODUCT,StockCode,DELIVERY,DELIVERY,,Accepted; non-product line (D5)
+123,125,,,NON_PRODUCT,StockCode,COD-FEE,COD-FEE,,Accepted; non-product line (D5)
+133,135,,,NON_PRODUCT,StockCode,DELIVERY,DELIVERY,,Accepted; non-product line (D5)
+152,154,,,NON_PRODUCT,StockCode,DELIVERY,DELIVERY,,Accepted; non-product line (D5)
+153,155,,,NON_PRODUCT,StockCode,COD-FEE,COD-FEE,,Accepted; non-product line (D5)
+156,158,,,PRICE_NEGATIVE,Price,-1370,1370,,Accepted unchanged; no finding
+157,159,,,NON_PRODUCT,StockCode,DELIVERY,DELIVERY,,Accepted; non-product line (D5)
+158,160,,,NON_PRODUCT,StockCode,COD-FEE,COD-FEE,,Accepted; non-product line (D5)
+168,170,,,NON_PRODUCT,StockCode,DELIVERY,DELIVERY,,Accepted; non-product line (D5)
+177,179,,,NON_PRODUCT,StockCode,DELIVERY,DELIVERY,,Accepted; non-product line (D5)
+178,180,,,NON_PRODUCT,StockCode,COD-FEE,COD-FEE,,Accepted; non-product line (D5)
+181,183,,,NON_PRODUCT,StockCode,DELIVERY,DELIVERY,,Accepted; non-product line (D5)
+183,185,,,INVOICE_BLANK,Invoice, ,PK-100055,,Date SAFE when the date is valid; is_cancellation = NA
+185,187,,,NON_PRODUCT,StockCode,DELIVERY,DELIVERY,,Accepted; non-product line (D5)
+186,188,,,NON_PRODUCT,StockCode,COD-FEE,COD-FEE,,Accepted; non-product line (D5)
+191,193,,,PRICE_OUTLIER,Price,52900,5290,,Accepted unchanged; no finding
