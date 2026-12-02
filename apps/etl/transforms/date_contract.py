@@ -1,4 +1,8 @@
-"""Typed date evidence and batch accounting for Volume 4.3.3."""
+"""Typed date evidence and batch accounting for Volume 4.3.3.
+
+Volume 4.9 Gate 4 adds row-level conversion issues and the registry of
+transformation versions that use them.
+"""
 
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -8,7 +12,10 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import pandas as pd
 
 from etl.exceptions import ETLError
-from etl.transforms.contract import TransformedBatch
+from etl.transforms.contract import TARGET_COLUMNS, TransformedBatch
+
+# Canonical column order: conversion issues for one row are always listed in it.
+_COLUMN_ORDER = tuple(TARGET_COLUMNS)
 
 
 class DateIssueCode(StrEnum):
@@ -27,6 +34,69 @@ class TimezoneStatus(StrEnum):
     UTC_NORMALIZED = "UTC_NORMALIZED"
     TIMEZONE_UNKNOWN = "TIMEZONE_UNKNOWN"
     UNRESOLVED = "UNRESOLVED"
+
+
+class ConversionIssueCode(StrEnum):
+    """Why one source value could not be converted (Volume 4.9 Gate 4).
+
+    One code per converter raise site that a single value can trigger. See
+    docs/etl-row-conversion-outcomes.md, section 4.
+    """
+
+    QUANTITY_UNPARSEABLE = "QUANTITY_UNPARSEABLE"
+    QUANTITY_FRACTIONAL = "QUANTITY_FRACTIONAL"
+    QUANTITY_OUT_OF_RANGE = "QUANTITY_OUT_OF_RANGE"
+    QUANTITY_NON_FINITE = "QUANTITY_NON_FINITE"
+    QUANTITY_NOT_REPRESENTABLE = "QUANTITY_NOT_REPRESENTABLE"
+    PRICE_UNPARSEABLE = "PRICE_UNPARSEABLE"
+    PRICE_NON_FINITE = "PRICE_NON_FINITE"
+    PRICE_TOO_MANY_DECIMALS = "PRICE_TOO_MANY_DECIMALS"
+    PRICE_TOO_LARGE = "PRICE_TOO_LARGE"
+    IDENTIFIER_NON_INTEGRAL = "IDENTIFIER_NON_INTEGRAL"
+    IDENTIFIER_NON_FINITE = "IDENTIFIER_NON_FINITE"
+    SIGNALING_NAN = "SIGNALING_NAN"
+    UNSUPPORTED_VALUE_TYPE = "UNSUPPORTED_VALUE_TYPE"
+
+
+_IDENTIFIERS = frozenset({"invoice_no", "stock_code", "external_customer_id"})
+
+# Which fields each code may be reported for. invoice_date never appears: date
+# problems are always date issues, and failures on the date bridge stay fatal.
+CONVERSION_CODE_FIELDS: dict[ConversionIssueCode, frozenset[str]] = {
+    ConversionIssueCode.QUANTITY_UNPARSEABLE: frozenset({"quantity"}),
+    ConversionIssueCode.QUANTITY_FRACTIONAL: frozenset({"quantity"}),
+    ConversionIssueCode.QUANTITY_OUT_OF_RANGE: frozenset({"quantity"}),
+    ConversionIssueCode.QUANTITY_NON_FINITE: frozenset({"quantity"}),
+    ConversionIssueCode.QUANTITY_NOT_REPRESENTABLE: frozenset({"quantity"}),
+    ConversionIssueCode.PRICE_UNPARSEABLE: frozenset({"unit_price"}),
+    ConversionIssueCode.PRICE_NON_FINITE: frozenset({"unit_price"}),
+    ConversionIssueCode.PRICE_TOO_MANY_DECIMALS: frozenset({"unit_price"}),
+    ConversionIssueCode.PRICE_TOO_LARGE: frozenset({"unit_price"}),
+    ConversionIssueCode.IDENTIFIER_NON_INTEGRAL: _IDENTIFIERS,
+    ConversionIssueCode.IDENTIFIER_NON_FINITE: _IDENTIFIERS,
+    ConversionIssueCode.SIGNALING_NAN: frozenset(
+        {
+            "invoice_no",
+            "stock_code",
+            "description",
+            "quantity",
+            "unit_price",
+            "external_customer_id",
+            "country",
+        }
+    ),
+    ConversionIssueCode.UNSUPPORTED_VALUE_TYPE: frozenset({"quantity", "unit_price"}),
+}
+
+# Transformation versions that record unconvertible values per row instead of
+# failing the batch. Entries are permanent: removing or renaming one would make
+# every stored ledger of that version fail verification. A version must also be
+# activated in each database before use (see etl.transformation_attempts).
+ROW_CONVERSION_VERSIONS = frozenset({"interpretation-v2"})
+
+
+def uses_row_conversion(transformation_version: str) -> bool:
+    return transformation_version in ROW_CONVERSION_VERSIONS
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,6 +156,25 @@ class DateIssue:
 
 
 @dataclass(frozen=True, slots=True)
+class ConversionIssue:
+    """One source value that could not be converted, located by staged position.
+
+    Holds no value and no free-text reason, so nothing from the source can leak
+    into stored evidence through it. The raw value stays in SER-v1 staging.
+    """
+
+    row: SourceRow
+    column: str
+    code: ConversionIssueCode
+
+    def __post_init__(self):
+        if type(self.code) is not ConversionIssueCode or self.column not in (
+            CONVERSION_CODE_FIELDS[self.code]
+        ):
+            raise ETLError("Conversion issue code is not allowed for its field")
+
+
+@dataclass(frozen=True, slots=True)
 class DateEvidence:
     row: SourceRow
     original_value: object = field(repr=False)
@@ -112,6 +201,10 @@ class DateInterpretationResult:
     for known instants, naive for unknown zones. Evidence is in input order.
     The profile is shared provenance for this batch. DataFrames remain mutable,
     just as in TransformedBatch; consumers can recheck accounting explicitly.
+
+    `issues` holds date issues only. Under row-level conversion (Volume 4.9 Gate 4)
+    a row can also be unresolved because of `conversion_issues`; a row can have
+    both. Without conversion issues the accounting rule is exactly the original one.
     """
 
     safe_batch: TransformedBatch
@@ -122,12 +215,14 @@ class DateInterpretationResult:
     date_evidence: tuple[DateEvidence, ...]
     profile: SourceDateProfile
     input_rows: int
+    conversion_issues: tuple[ConversionIssue, ...] = ()
 
     def __post_init__(self):
         self.check_accounting()
 
     def check_accounting(self) -> None:
         safe, unresolved = self.safe_positions, self.unresolved_positions
+        date_positions = tuple(issue.row.position for issue in self.issues)
         if (
             len(self.safe_batch) != len(safe)
             or len(self.unresolved_batch) != len(unresolved)
@@ -135,6 +230,23 @@ class DateInterpretationResult:
             or tuple(sorted(unresolved)) != unresolved
             or sorted((*safe, *unresolved)) != list(range(self.input_rows))
             or tuple(e.row.position for e in self.date_evidence) != tuple(range(self.input_rows))
-            or tuple(issue.row.position for issue in self.issues) != unresolved
+            or type(self.conversion_issues) is not tuple
+        ):
+            raise ETLError("Date interpretation result violates positional row accounting")
+        if not self.conversion_issues:
+            if date_positions != unresolved:
+                raise ETLError("Date interpretation result violates positional row accounting")
+            return
+        order = {column: rank for rank, column in enumerate(_COLUMN_ORDER)}
+        keys = [
+            (issue.row.position, order.get(issue.column, -1)) for issue in self.conversion_issues
+        ]
+        conversion_positions = {position for position, _ in keys}
+        if (
+            any(type(issue) is not ConversionIssue for issue in self.conversion_issues)
+            or any(rank < 0 for _, rank in keys)
+            or keys != sorted(set(keys))
+            or list(date_positions) != sorted(set(date_positions))
+            or set(date_positions) | conversion_positions != set(unresolved)
         ):
             raise ETLError("Date interpretation result violates positional row accounting")

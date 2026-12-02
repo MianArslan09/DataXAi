@@ -16,6 +16,10 @@ This module converts types ONLY.  It does not:
 
 On any invalid non-null value the converter raises TypeConversionError
 with full diagnostic context and does NOT return a partial batch.
+
+Volume 4.9 Gate 4 adds convert_rows(): the same per-value rules, but a value
+that cannot be converted becomes a null plus a ConversionIssue for its row
+position, and every other row is converted normally. convert() is unchanged.
 """
 
 from __future__ import annotations
@@ -29,6 +33,9 @@ import pandas as pd
 
 from etl.exceptions import TypeConversionError
 from etl.transforms.contract import TARGET_COLUMNS, TransformedBatch
+from etl.transforms.date_contract import ConversionIssue, ConversionIssueCode, SourceRow
+
+_Code = ConversionIssueCode
 
 # Maximum precision for unit_price, matching OrderLine.unit_price
 # DecimalField(max_digits=12, decimal_places=4).
@@ -62,6 +69,7 @@ def _is_null(value, *, source_name: str, batch_number: int, column: str, row_ind
                 row_index=row_index,
                 bad_value=value,
                 reason="signaling NaN cannot be converted",
+                issue_code=_Code.SIGNALING_NAN,
             )
         return value.is_qnan()
     if value is None or value is pd.NaT:
@@ -112,6 +120,7 @@ def _convert_nullable_string_id(
                 row_index=row_index,
                 bad_value=value,
                 reason="non-finite float cannot be converted to string ID",
+                issue_code=_Code.IDENTIFIER_NON_FINITE,
             )
         # Integral float → strip .0
         if value == int(value):
@@ -124,6 +133,7 @@ def _convert_nullable_string_id(
             row_index=row_index,
             bad_value=value,
             reason="non-integral float cannot be unambiguously converted to string ID",
+            issue_code=_Code.IDENTIFIER_NON_INTEGRAL,
         )
 
     # Fallback: convert to string
@@ -173,18 +183,23 @@ def _convert_quantity(value, *, source_name: str, batch_number: int, row_index) 
                 bad_value=value,
                 reason="cannot parse as numeric quantity",
                 cause=exc,
+                issue_code=_Code.QUANTITY_UNPARSEABLE,
             ) from exc
 
     if not isinstance(number, (int, np.integer, float, np.floating, Decimal)):
         reason = f"unsupported type {type(value).__name__} for quantity"
+        code = _Code.UNSUPPORTED_VALUE_TYPE
     elif (isinstance(number, Decimal) and not number.is_finite()) or (
         isinstance(number, (float, np.floating)) and not math.isfinite(number)
     ):
         reason = "non-finite value cannot represent a quantity"
+        code = _Code.QUANTITY_NON_FINITE
     elif number < -(2**63) or number >= 2**63:
         reason = "quantity is outside the nullable Int64 range"
+        code = _Code.QUANTITY_OUT_OF_RANGE
     elif number != int(number):
         reason = "fractional quantity cannot be represented as integer without rounding"
+        code = _Code.QUANTITY_FRACTIONAL
     else:
         return int(number)
 
@@ -195,6 +210,7 @@ def _convert_quantity(value, *, source_name: str, batch_number: int, row_index) 
         row_index=row_index,
         bad_value=value,
         reason=reason,
+        issue_code=code,
     )
 
 
@@ -290,6 +306,7 @@ def _convert_unit_price(value, *, source_name: str, batch_number: int, row_index
                     row_index=row_index,
                     bad_value=value,
                     reason="non-finite float cannot represent a price",
+                    issue_code=_Code.PRICE_NON_FINITE,
                 )
             decimal_text = (
                 np.format_float_scientific(value, unique=True, trim="-")
@@ -309,6 +326,7 @@ def _convert_unit_price(value, *, source_name: str, batch_number: int, row_index
                 row_index=row_index,
                 bad_value=value,
                 reason=f"unsupported type {type(value).__name__} for unit_price",
+                issue_code=_Code.UNSUPPORTED_VALUE_TYPE,
             )
     except InvalidOperation as exc:
         raise TypeConversionError(
@@ -319,6 +337,7 @@ def _convert_unit_price(value, *, source_name: str, batch_number: int, row_index
             bad_value=value,
             reason="cannot parse as Decimal",
             cause=exc,
+            issue_code=_Code.PRICE_UNPARSEABLE,
         ) from exc
 
     if not d.is_finite():
@@ -329,6 +348,7 @@ def _convert_unit_price(value, *, source_name: str, batch_number: int, row_index
             row_index=row_index,
             bad_value=value,
             reason="non-finite Decimal cannot represent a price",
+            issue_code=_Code.PRICE_NON_FINITE,
         )
 
     # Remove only the zeros needed to reach the supported scale. Do not use
@@ -356,6 +376,7 @@ def _convert_unit_price(value, *, source_name: str, batch_number: int, row_index
                 f"value has more than {_PRICE_DECIMAL_PLACES} decimal places "
                 f"and would require rounding"
             ),
+            issue_code=_Code.PRICE_TOO_MANY_DECIMALS,
         )
 
     # Count integral digits: total significant digits minus decimal places.
@@ -375,9 +396,15 @@ def _convert_unit_price(value, *, source_name: str, batch_number: int, row_index
                 f"value exceeds max_digits={_PRICE_MAX_DIGITS} "
                 f"with decimal_places={_PRICE_DECIMAL_PLACES}"
             ),
+            issue_code=_Code.PRICE_TOO_LARGE,
         )
 
     return Decimal((sign, digits, exponent)) if adjusted else d
+
+
+def _int64_array(values):
+    """Construct the nullable Int64 quantity array (a seam for row-level tests)."""
+    return pd.array(values, dtype=pd.Int64Dtype())
 
 
 def _build_array(values, dtype, *, original, source_name: str, batch_number: int, column: str):
@@ -526,3 +553,136 @@ class TypeConverter:
             batch_number=batch_number,
             extracted_at=batch.extracted_at,
         )
+
+    def convert_rows(self, batch: TransformedBatch) -> tuple[TransformedBatch, tuple]:
+        """Convert like convert(), but record unconvertible values per row.
+
+        Returns (typed batch, conversion issues). A value whose converter error
+        carries an issue code becomes a null, and a ConversionIssue records its
+        column and zero-based row position (index labels may repeat). Errors
+        without a code, and every invoice_date failure, still raise: those mean
+        a structural or internal fault, not one bad source value. Issues are
+        ordered by position, then canonical column order, at most one per cell.
+        """
+        source_name = batch.source_name
+        batch_number = batch.batch_number
+        df = batch.data.copy()
+        labels = list(df.index)
+        issues: dict[tuple[int, str], ConversionIssueCode] = {}
+
+        def record(position, column, exc):
+            if exc.issue_code is None:
+                raise exc
+            issues[(position, column)] = ConversionIssueCode(exc.issue_code)
+            return pd.NA
+
+        def column_values(name, convert, **options):
+            converted = []
+            for position, value in enumerate(df[name].array if name == "unit_price" else df[name]):
+                try:
+                    converted.append(
+                        convert(
+                            value,
+                            source_name=source_name,
+                            batch_number=batch_number,
+                            row_index=labels[position],
+                            **options,
+                        )
+                    )
+                except TypeConversionError as exc:
+                    converted.append(record(position, name, exc))
+            return converted
+
+        for col in _ID_COLUMNS:
+            df[col] = pd.array(
+                column_values(col, _convert_nullable_string_id, column=col),
+                dtype=pd.StringDtype(),
+            )
+        for col in _PASSTHROUGH_STR_COLUMNS:
+            df[col] = pd.array(
+                column_values(col, _convert_nullable_string_passthrough, column=col),
+                dtype=pd.StringDtype(),
+            )
+
+        quantities = column_values("quantity", _convert_quantity)
+        df["quantity"] = self._quantity_rows(quantities, issues, source_name, batch_number)
+
+        # The date step hands over an already typed bridge column, so any failure
+        # here is an internal fault: keep the accepted all-or-nothing behaviour.
+        date_converted = [
+            _convert_invoice_date(
+                value, source_name=source_name, batch_number=batch_number, row_index=idx
+            )
+            for idx, value in zip(df.index, df["invoice_date"], strict=True)
+        ]
+        df["invoice_date"] = _build_array(
+            date_converted,
+            "datetime64[ns]",
+            original=batch.data["invoice_date"],
+            source_name=source_name,
+            batch_number=batch_number,
+            column="invoice_date",
+        )
+
+        df["unit_price"] = pd.array(column_values("unit_price", _convert_unit_price), dtype=object)
+        df = df[list(TARGET_COLUMNS)]
+
+        rank = {column: index for index, column in enumerate(TARGET_COLUMNS)}
+        ordered = sorted(issues.items(), key=lambda item: (item[0][0], rank[item[0][1]]))
+        found = tuple(
+            ConversionIssue(
+                SourceRow(source_name, batch_number, position, labels[position]), column, code
+            )
+            for (position, column), code in ordered
+        )
+        typed = TransformedBatch(
+            data=df,
+            source_name=source_name,
+            batch_number=batch_number,
+            extracted_at=batch.extracted_at,
+        )
+        return typed, found
+
+    @staticmethod
+    def _quantity_rows(values, issues, source_name, batch_number):
+        """Build the Int64 quantity array, separating one bad cell from a combined failure.
+
+        A value that fails construction on its own is recorded as
+        QUANTITY_NOT_REPRESENTABLE at its position and nulled. If no single value
+        explains the failure, the batch fails as it always has.
+        """
+        try:
+            return _int64_array(values)
+        except (TypeError, ValueError, OverflowError) as exc:
+            attributable = []
+            for position, value in enumerate(values):
+                try:
+                    _int64_array([value])
+                except (TypeError, ValueError, OverflowError):
+                    attributable.append(position)
+            if not attributable:
+                raise TypeConversionError(
+                    source_name=source_name,
+                    batch_number=batch_number,
+                    column="quantity",
+                    row_index=None,
+                    bad_value=None,
+                    reason="cannot construct Int64 array; no individual failing row",
+                    cause=exc,
+                ) from exc
+            repaired = list(values)
+            for position in attributable:
+                issues[(position, "quantity")] = ConversionIssueCode.QUANTITY_NOT_REPRESENTABLE
+                repaired[position] = pd.NA
+            try:
+                return _int64_array(repaired)
+            except (TypeError, ValueError, OverflowError) as again:
+                raise TypeConversionError(
+                    source_name=source_name,
+                    batch_number=batch_number,
+                    column="quantity",
+                    row_index=None,
+                    bad_value=None,
+                    reason="cannot construct Int64 array; no individual failing row",
+                    cause=again,
+                ) from again

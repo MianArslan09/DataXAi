@@ -190,16 +190,25 @@ def _local_to_utc(local: pd.Timestamp, zone: ZoneInfo) -> pd.Timestamp:
 class DateNormalizer:
     """apply(alias_mapped_batch) -> date-aware, typed, cancellation-enriched result.
 
-    No mutable parsing state is learned across rows or batches. Non-date
-    conversion failures retain TypeConverter's atomic exception behavior,
-    including on rows whose dates are unresolved.
+    No mutable parsing state is learned across rows or batches. By default,
+    non-date conversion failures retain TypeConverter's atomic exception
+    behavior, including on rows whose dates are unresolved.
+
+    With row_conversion=True (Volume 4.9 Gate 4, selected by the transformation
+    version), a value that cannot be converted marks only its own row
+    unresolved and is reported in conversion_issues. A row can carry a date
+    issue and conversion issues together. Values that convert are converted by
+    exactly the same rules in both modes.
     """
 
-    def __init__(self, profile: SourceDateProfile | None = None):
+    def __init__(self, profile: SourceDateProfile | None = None, *, row_conversion=False):
         if profile is not None and not isinstance(profile, SourceDateProfile):
             raise ETLError("DateNormalizer requires a SourceDateProfile")
+        if type(row_conversion) is not bool:
+            raise ETLError("DateNormalizer row_conversion must be a Boolean")
         self._profile = profile if profile is not None else SourceDateProfile()
         self._zone = ZoneInfo(self.profile.timezone) if self.profile.timezone else None
+        self._row_conversion = row_conversion
 
     @property
     def profile(self) -> SourceDateProfile:
@@ -271,7 +280,15 @@ class DateNormalizer:
 
         bridge = frame.loc[:, list(TARGET_COLUMNS)].copy(deep=True)
         bridge["invoice_date"] = pd.array(bridge_dates, dtype="datetime64[ns]")
-        typed = TypeConverter().convert(replace(batch, data=bridge))
+        conversion_issues = ()
+        if self._row_conversion:
+            typed, conversion_issues = TypeConverter().convert_rows(replace(batch, data=bridge))
+            failed = {issue.row.position for issue in conversion_issues}
+            if failed:
+                safe_positions = [p for p in safe_positions if p not in failed]
+                unresolved_positions = sorted(set(unresolved_positions) | failed)
+        else:
+            typed = TypeConverter().convert(replace(batch, data=bridge))
         safe = frame.iloc[safe_positions].copy(deep=True)
         for column in TARGET_COLUMNS:
             if column != "invoice_date":
@@ -297,4 +314,5 @@ class DateNormalizer:
             date_evidence=tuple(evidence),
             profile=self.profile,
             input_rows=len(frame),
+            conversion_issues=conversion_issues,
         )
