@@ -116,7 +116,12 @@ class TypeConversionError(ETLError):
         bad_value,
         reason: str,
         cause: BaseException | None = None,
+        issue_code: str | None = None,
     ):
+        # The per-value reason code used by row-level conversion (Volume 4.9 Gate 4).
+        # It is deliberately not called `code`: that class attribute classifies the
+        # error for error_handling and must keep its meaning. The message is unchanged.
+        self.issue_code = issue_code
         bad_repr = repr(bad_value)
         if len(bad_repr) > 200:
             bad_repr = bad_repr[:197] + "..."

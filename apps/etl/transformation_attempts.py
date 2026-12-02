@@ -11,11 +11,23 @@ contain no ingestion UUID: indistinguishable source metadata cannot prove which
 ingestion a caller originally used. Original IDs are always resolved from the
 selected attempt. One batch is materialized; this is not constant-memory processing.
 An enclosing transaction controls ultimate durability, including outer rollback.
+
+Volume 4.9 Gate 4: versions in ROW_CONVERSION_VERSIONS store
+interpretation-outcome-v2 evidence, which adds per-field conversion issues; every
+other version keeps date-outcome-v1 exactly. A row-conversion version must be
+activated once per database (activate_version) and is then guarded on every run
+(activation_time, require_activated_attempt), including inside complete_attempt, the
+one place a ledger is written. See docs/etl-row-conversion-outcomes.md.
 """
 
+import hashlib
+import json
+from datetime import datetime
+from pathlib import Path
 from uuid import UUID
 
 import pandas as pd
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import DEFAULT_DB_ALIAS, IntegrityError, connections, transaction
 from django.utils import timezone
@@ -39,6 +51,7 @@ from etl.exceptions import (
     StagingIntegrityError,
 )
 from etl.models import (
+    IngestionCompletionProof,
     StagingBatch,
     StagingRecord,
     TransformationAttempt,
@@ -50,6 +63,10 @@ from etl.serialization import _scalar as _ser_scalar
 from etl.staging_reader import load_source_batch
 from etl.transforms.contract import TARGET_COLUMNS, TransformedBatch
 from etl.transforms.date_contract import (
+    _COLUMN_ORDER,
+    CONVERSION_CODE_FIELDS,
+    ConversionIssue,
+    ConversionIssueCode,
     DateEvidence,
     DateInterpretationResult,
     DateIssue,
@@ -57,9 +74,13 @@ from etl.transforms.date_contract import (
     SourceDateProfile,
     SourceRow,
     TimezoneStatus,
+    uses_row_conversion,
 )
 
 _INSERT_BATCH_SIZE = 1000
+_V2_KEYS = {"schema", "timezone_status", "timezone_origin", "issue_code", "conversion_issues"}
+_ORIGINS = {"unspecified", "source_profile", "explicit_offset"}
+_ACTIVATION_SCHEMA = "interpretation-activation-v1"
 _MAX_ID = 2**63 - 1
 
 
@@ -285,8 +306,18 @@ def _ledger(attempt, result):
         and type(result.issues) is tuple
         and type(result.date_evidence) is tuple
         and all(type(e) is DateEvidence and type(e.row) is SourceRow for e in result.date_evidence)
-        and all(type(i) is DateIssue and type(i.row) is SourceRow for i in result.issues),
+        and all(type(i) is DateIssue and type(i.row) is SourceRow for i in result.issues)
+        and type(result.conversion_issues) is tuple
+        and all(
+            type(c) is ConversionIssue and type(c.row) is SourceRow
+            for c in result.conversion_issues
+        ),
         "Invalid interpretation structure.",
+    )
+    row_conversion = uses_row_conversion(attempt.transformation_version)
+    _require(
+        row_conversion or not result.conversion_issues,
+        "A legacy interpretation version cannot carry conversion issues.",
     )
     for split in (result.safe_batch, result.unresolved_batch):
         _require(
@@ -333,13 +364,28 @@ def _ledger(attempt, result):
     # yields NumPy scalars. Match that accepted convention without coercing labels.
     index_labels = list(source.data.index)
     issues = {}
-    for issue, position in zip(result.issues, result.unresolved_positions, strict=True):
+    if row_conversion:
+        # Positions were checked against the unresolved set by check_accounting.
+        dated = [(issue, issue.row.position) for issue in result.issues]
+    else:
+        dated = zip(result.issues, result.unresolved_positions, strict=True)
+    for issue, position in dated:
         _row(issue.row, position, source, index_labels[position])
         _require(
             type(issue.code) is DateIssueCode and issue.column == "invoice_date",
             "Invalid date issue classification.",
         )
         issues[position] = issue
+    conversions = {}
+    for item in result.conversion_issues:
+        position = item.row.position
+        _row(item.row, position, source, index_labels[position])
+        _require(
+            type(item.code) is ConversionIssueCode
+            and item.column in CONVERSION_CODE_FIELDS[item.code],
+            "Invalid conversion issue classification.",
+        )
+        conversions.setdefault(position, []).append({"field": item.column, "code": item.code.value})
     identities = list(
         StagingRecord.objects.using(DEFAULT_DB_ALIAS)
         .filter(batch_id=attempt.batch_id)
@@ -355,11 +401,19 @@ def _ledger(attempt, result):
     for position, evidence in enumerate(result.date_evidence):
         _row(evidence.row, position, source, index_labels[position])
         issue = issues.get(position)
+        stored = _evidence(evidence, issue, profile)
+        problems = conversions.get(position, [])
+        if row_conversion:
+            stored = {
+                **stored,
+                "schema": "interpretation-outcome-v2",
+                "conversion_issues": problems,
+            }
         ledger.append(
             (
                 identities[position][1],
-                "UNRESOLVED" if issue else "SAFE",
-                _evidence(evidence, issue, profile),
+                "UNRESOLVED" if issue or problems else "SAFE",
+                stored,
             )
         )
     return ledger
@@ -384,6 +438,70 @@ def _verify_ledger(attempt, expected, *, retry=False):
         and all(row[0] == attempt.batch_id and row[3] is None for row in actual),
         "The persisted ledger identities or payloads are inconsistent.",
     )
+    if uses_row_conversion(attempt.transformation_version):
+        for _, _, outcome, _, evidence in actual:
+            _verify_outcome_v2(outcome, evidence)
+    else:
+        _verify_outcomes_v1(actual)
+    if retry:
+        safe = sum(row[2] == "SAFE" for row in actual)
+        _require(
+            (attempt.safe_row_count, attempt.unresolved_row_count) == (safe, len(actual) - safe),
+            "The successful attempt counts disagree with its stored ledger.",
+        )
+    _require(
+        actual
+        == [(attempt.batch_id, pk, outcome, None, evidence) for pk, outcome, evidence in expected],
+        "The persisted interpretation ledger is incomplete or conflicting.",
+        AttemptConflictError if retry else AttemptIntegrityError,
+    )
+
+
+def _verify_outcome_v2(outcome, evidence):
+    """interpretation-outcome-v2: v1's date fields plus ordered per-field conversion issues."""
+    _require(
+        type(evidence) is dict
+        and set(evidence) == _V2_KEYS
+        and evidence["schema"] == "interpretation-outcome-v2"
+        and type(evidence["timezone_status"]) is str
+        and type(evidence["timezone_origin"]) is str
+        and evidence["timezone_origin"] in _ORIGINS
+        and type(evidence["conversion_issues"]) is list,
+        "The stored interpretation evidence is invalid.",
+    )
+    ranks = []
+    for item in evidence["conversion_issues"]:
+        _require(
+            type(item) is dict
+            and set(item) == {"field", "code"}
+            and type(item["field"]) is str
+            and type(item["code"]) is str
+            and item["code"] in ConversionIssueCode._value2member_map_
+            and item["field"] in CONVERSION_CODE_FIELDS[ConversionIssueCode(item["code"])],
+            "The stored interpretation evidence is invalid.",
+        )
+        ranks.append(_COLUMN_ORDER.index(item["field"]))
+    _require(ranks == sorted(set(ranks)), "The stored interpretation evidence is invalid.")
+    status, origin, code = (
+        evidence[k] for k in ("timezone_status", "timezone_origin", "issue_code")
+    )
+    dated = (
+        status == "UNRESOLVED" and type(code) is str and code in DateIssueCode._value2member_map_
+    ) or (
+        code is None
+        and (
+            (status == "TIMEZONE_UNKNOWN" and origin == "unspecified")
+            or (status == "UTC_NORMALIZED" and origin != "unspecified")
+        )
+    )
+    unresolved = code is not None or bool(evidence["conversion_issues"])
+    _require(
+        dated and outcome == ("UNRESOLVED" if unresolved else "SAFE"),
+        "The stored outcome and evidence disagree.",
+    )
+
+
+def _verify_outcomes_v1(actual):
     for _, _, outcome, _, evidence in actual:
         _require(
             type(evidence) is dict
@@ -414,18 +532,6 @@ def _verify_ledger(attempt, expected, *, retry=False):
             ),
             "The stored outcome and evidence disagree.",
         )
-    if retry:
-        safe = sum(row[2] == "SAFE" for row in actual)
-        _require(
-            (attempt.safe_row_count, attempt.unresolved_row_count) == (safe, len(actual) - safe),
-            "The successful attempt counts disagree with its stored ledger.",
-        )
-    _require(
-        actual
-        == [(attempt.batch_id, pk, outcome, None, evidence) for pk, outcome, evidence in expected],
-        "The persisted interpretation ledger is incomplete or conflicting.",
-        AttemptConflictError if retry else AttemptIntegrityError,
-    )
 
 
 def complete_attempt(
@@ -457,6 +563,11 @@ def complete_attempt(
             "Only RUNNING attempts can complete; FAILED is terminal.",
             AttemptConflictError,
         )
+        # Volume 4.9 Gate 4 (D23): this is where an outcome ledger is written or
+        # re-verified, so it checks activation itself, whoever the caller is. It refuses
+        # an unactivated row-conversion version, and an attempt or binding older than the
+        # activation. Legacy versions get None from activation_time and skip the check.
+        require_activated_attempt(attempt, activation_time(attempt.transformation_version))
         if attempt.status == "RUNNING":
             _verify_claim(attempt, claim)
         ledger = _ledger(attempt, result)
@@ -590,3 +701,173 @@ def fail_attempt(
             ],
         )
         return attempt
+
+
+# --- Row-conversion version activation (Volume 4.9 Gate 4, D19 and D23) ----------------
+#
+# A row-conversion version is activated once per database, after a read-only check
+# that no stored attempt or completion proof already uses its name. Activation is a
+# small JSON record in settings.ETL_ACTIVATION_DIR, outside the repository; no table
+# is added. The shared service then refuses the version in a database without a
+# matching record, and for any attempt or binding created before the activation time,
+# so a historical run can never be reinterpreted under the new rules.
+
+
+def _database_identity():
+    connection = connections[DEFAULT_DB_ALIAS]
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT current_database(), inet_server_port()")
+        name, port = cursor.fetchone()
+    return {
+        "database": name,
+        "host": str(connection.settings_dict.get("HOST") or ""),
+        "port": port,
+    }
+
+
+def _activation_directory():
+    configured = getattr(settings, "ETL_ACTIVATION_DIR", "")
+    _require(
+        bool(str(configured or "")),
+        "ETL_ACTIVATION_DIR is not configured, so no row-conversion version is activated.",
+        AttemptRegistrationError,
+    )
+    directory = Path(configured)
+    _require(
+        directory.is_dir(),
+        "ETL_ACTIVATION_DIR does not name an existing directory.",
+        AttemptRegistrationError,
+    )
+    return directory
+
+
+def _activation_path(directory, identity, version):
+    key = json.dumps(
+        [identity["database"], identity["host"], identity["port"], version],
+        separators=(",", ":"),
+    )
+    return directory / f"activation-{hashlib.sha256(key.encode('utf-8')).hexdigest()[:32]}.json"
+
+
+def _read_activation(path, identity, version):
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise AttemptRegistrationError("The activation record cannot be read.") from None
+    try:
+        activated_at = datetime.fromisoformat(record["activated_at"])
+    except (KeyError, TypeError, ValueError):
+        activated_at = None
+    _require(
+        type(record) is dict
+        and record.get("schema") == _ACTIVATION_SCHEMA
+        and all(record.get(key) == value for key, value in identity.items())
+        and record.get("version") == version
+        and record.get("attempt_matches") == 0
+        and record.get("proof_matches") == 0
+        and activated_at is not None
+        and activated_at.tzinfo is not None,
+        "The activation record does not match this database and version.",
+        AttemptRegistrationError,
+    )
+    return record, activated_at
+
+
+def version_usage(*, transformation_version: str) -> dict:
+    """Read-only: how many stored attempts and completion proofs use this version name."""
+    _database()
+    version = _identifier(transformation_version, 128)
+    return {
+        "attempts": _attempts().filter(transformation_version=version).count(),
+        "proofs": IngestionCompletionProof.objects.using(DEFAULT_DB_ALIAS)
+        .filter(transformation_version=version)
+        .count(),
+    }
+
+
+def activate_version(*, transformation_version: str) -> dict:
+    """First activation of a row-conversion version in the current database.
+
+    Refuses if any stored attempt or completion proof already uses the name: that
+    would be a historical run the new rules must never reinterpret. On success,
+    writes the activation record and returns it. If the database is already
+    activated for this version, returns the existing record unchanged, because the
+    version's own records would otherwise look like collisions. Never writes to the
+    database.
+    """
+    _database()
+    version = _identifier(transformation_version, 128)
+    _require(
+        uses_row_conversion(version),
+        "Only a registered row-conversion version can be activated.",
+        AttemptRegistrationError,
+    )
+    directory = _activation_directory()
+    identity = _database_identity()
+    path = _activation_path(directory, identity, version)
+    if path.exists():
+        record, _ = _read_activation(path, identity, version)
+        return {**record, "already_activated": True}
+    usage = version_usage(transformation_version=version)
+    _require(
+        usage == {"attempts": 0, "proofs": 0},
+        f"The version name is already used in this database ({usage['attempts']} attempts, "
+        f"{usage['proofs']} completion proofs); choose a fresh name.",
+        AttemptRegistrationError,
+    )
+    record = {
+        "schema": _ACTIVATION_SCHEMA,
+        **identity,
+        "version": version,
+        "activated_at": timezone.now().isoformat(),
+        "attempt_matches": 0,
+        "proof_matches": 0,
+    }
+    try:
+        with path.open("x", encoding="utf-8") as handle:
+            json.dump(record, handle, sort_keys=True)
+    except FileExistsError:
+        # A concurrent activation finished first; accept it only if it is valid.
+        existing, _ = _read_activation(path, identity, version)
+        return {**existing, "already_activated": True}
+    return {**record, "already_activated": False}
+
+
+def activation_time(transformation_version) -> datetime | None:
+    """The activation time of a row-conversion version in this database, else None.
+
+    Legacy versions return None and never touch the activation record. A
+    row-conversion version without a matching record is refused before anything is
+    written.
+    """
+    if type(transformation_version) is not str or not uses_row_conversion(transformation_version):
+        return None
+    directory = _activation_directory()
+    identity = _database_identity()
+    path = _activation_path(directory, identity, transformation_version)
+    _require(
+        path.is_file(),
+        "The interpretation version is not activated for this database.",
+        AttemptRegistrationError,
+    )
+    return _read_activation(path, identity, transformation_version)[1]
+
+
+def require_activated_attempt(attempt, activated_at) -> None:
+    """Refuse an attempt, or its bound ingestion, created before the activation."""
+    if activated_at is None:
+        return
+    _require(
+        attempt.registered_at >= activated_at,
+        "The attempt was registered before its interpretation version was activated.",
+    )
+    proof = (
+        IngestionCompletionProof.objects.using(DEFAULT_DB_ALIAS)
+        .filter(ingestion_id=attempt.batch.ingestion_id)
+        .only("bound_at")
+        .first()
+    )
+    _require(
+        proof is None or proof.bound_at >= activated_at,
+        "The ingestion was bound before its interpretation version was activated.",
+    )

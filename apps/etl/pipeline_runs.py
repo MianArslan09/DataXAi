@@ -4,6 +4,10 @@ Admission and claim acquisition commit before interpretation. Completion (includ
 its independent ledger read and final lease check) and the terminal run projection
 share a transaction. A synchronous operation may outlast its lease. Recovery then
 requires an explicit retry with the same identities. No batch completes an ingestion.
+
+Volume 4.9 Gate 4: the attempt's transformation version selects row-level
+conversion. A row-conversion version is refused unless it is activated for this
+database, and for any attempt or binding created before that activation.
 """
 
 import logging
@@ -24,9 +28,15 @@ from etl.models import PipelineRun, TransformationAttempt
 from etl.sources.contract import SourceBatch
 from etl.staging import stage_source_batch
 from etl.staging_reader import load_source_batch
-from etl.transformation_attempts import complete_attempt, fail_attempt, register_attempt
+from etl.transformation_attempts import (
+    activation_time,
+    complete_attempt,
+    fail_attempt,
+    register_attempt,
+    require_activated_attempt,
+)
 from etl.transforms import AliasMapper, DateNormalizer
-from etl.transforms.date_contract import SourceDateProfile
+from etl.transforms.date_contract import SourceDateProfile, uses_row_conversion
 
 logger = logging.getLogger(__name__)
 
@@ -134,6 +144,8 @@ def stage_and_run_batch(
         logger, "stage_and_run_batch", ingestion_id, attempt_key
     ) as diagnostic:
         _check_entry(claim_ttl_seconds)
+        # Refuse an unactivated row-conversion version before staging writes anything.
+        activation_time(transformation_version)
         diagnostic.stage = "staging"
         if type(batch) is SourceBatch:
             diagnostic.batch_number = batch.batch_number
@@ -164,6 +176,9 @@ def run_staged_batch(
         logger, "run_staged_batch", ingestion_id, attempt_key, batch_number
     ) as diagnostic:
         _check_entry(claim_ttl_seconds)
+        # Refused here, before anything is written, if a row-conversion version is
+        # not activated for this database. Legacy versions skip the check.
+        activated_at = activation_time(transformation_version)
         with transaction.atomic(using=DEFAULT_DB_ALIAS):
             attempt = register_attempt(
                 ingestion_id=ingestion_id,
@@ -173,6 +188,9 @@ def run_staged_batch(
                 transformation_version=transformation_version,
             )
             diagnostic.attempt_id = attempt.pk
+            # A historical attempt or binding under the same name stops here, before
+            # any run projection, claim, interpretation or result; the block rolls back.
+            require_activated_attempt(attempt, activated_at)
             # Registration inserted this row or locked the existing identity.
             _check_batch_count(attempt.batch)
             if attempt.status in ("REGISTERED", "RUNNING"):
@@ -210,8 +228,15 @@ def run_staged_batch(
             renew_claim(claim=claim, ttl_seconds=claim_ttl_seconds)
         diagnostic.stage = "interpretation"
         mapped = AliasMapper().transform(source)
+        # register_attempt guarantees the stored attempt has exactly this version. Legacy
+        # versions construct the normalizer exactly as before Volume 4.9 Gate 4.
+        normalizer = (
+            DateNormalizer(profile, row_conversion=True)
+            if uses_row_conversion(transformation_version)
+            else DateNormalizer(profile)
+        )
         try:
-            result = DateNormalizer(profile).apply(mapped)
+            result = normalizer.apply(mapped)
         except TypeConversionError:
             if claim is None:
                 raise AttemptIntegrityError(

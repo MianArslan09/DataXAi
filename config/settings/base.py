@@ -109,6 +109,9 @@ SOURCE_DATABASE_URL = source_database_url(config)
 ETL_DATA_DIR = config("ETL_DATA_DIR", default=str(BASE_DIR / "data"))
 # Provision a private local directory outside the checkout and served roots.
 ETL_SNAPSHOT_ROOT = config("ETL_SNAPSHOT_ROOT", default="")
+# Row-conversion version activation records (Volume 4.9 Gate 4). Empty means no
+# row-conversion version is activated anywhere. Keep it outside the checkout.
+ETL_ACTIVATION_DIR = config("ETL_ACTIVATION_DIR", default="")
 
 AUTH_USER_MODEL = "accounts.User"
 

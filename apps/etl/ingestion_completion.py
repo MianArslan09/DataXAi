@@ -37,6 +37,7 @@ from etl.source_snapshots import (
 )
 from etl.sources.contract import SourceBatch
 from etl.staging import _stage_with_digest
+from etl.transformation_attempts import activation_time
 from etl.transforms.date_contract import SourceDateProfile
 
 logger = logging.getLogger(__name__)
@@ -217,6 +218,9 @@ def bind_file_ingestion(
             SourceSnapshot(expected_sha256, 0)
         configuration = _configuration(profile)
         version = _identifier(transformation_version, 128)
+        # Volume 4.9 Gate 4: an unactivated row-conversion version is refused before
+        # the snapshot is captured or any binding is written. Legacy versions skip this.
+        activation_time(version)
         recipe = _recipe(scope)
         started = perf_counter()
         diagnostic.stage = "snapshot_capture"
@@ -557,6 +561,15 @@ def complete_bound_ingestion(
         _require(
             proof.ingestion.status == "OPEN" and proof.sealed_at is None,
             "Ingestion cannot be traversed.",
+        )
+        # Volume 4.9 Gate 4: before any batch is staged, a row-conversion version must
+        # be activated here, and the binding must not predate that activation (a
+        # historical binding is never reinterpreted). Rechecking a sealed receipt above
+        # interprets nothing, so it is not guarded. Legacy versions skip this.
+        activated_at = activation_time(proof.transformation_version)
+        _require(
+            activated_at is None or proof.bound_at >= activated_at,
+            "The ingestion was bound before its interpretation version was activated.",
         )
         diagnostic.stage = "source_read"
         csv = type(scope) is CsvScope
