@@ -1,0 +1,66 @@
+# Approved skipped tests for the Linux CI test run (Volume 4.9 Gate 1).
+#
+# Checked by scripts/check_test_report.py against the pytest JUnit report:
+#   - every skipped test must be listed here, and its recorded skip message must
+#     equal the reason after " | " exactly (whitespace is normalized);
+#   - every entry listed here must still exist in the report;
+#   - any failure or error fails the check.
+# Changing this list requires owner approval. Never add a required test here to
+# make a run pass.
+#
+# Format: <pytest node id> | <exact skip reason recorded by pytest>
+
+# --- Historical compatibility checks (40 + 2) -------------------------------
+# These compare the current SER-v1 codec and staging reader with frozen copies of
+# the accepted Gate 2, 3 and 4 implementations. They run only when the variable
+# DATAXAI_GATE<n>_BASELINE points to a preserved historical checkout, which normal
+# CI and owner runs do not have. Their separate successful execution is recorded
+# in docs/PROJECT_STATE.md (Volume 4.5.2 acceptance record).
+
+apps/etl/tests/test_serialization.py::TestGate3PersistedCompatibility::test_read_and_replay[old-write] | Set DATAXAI_GATE3_BASELINE to the preserved Gate 3 checkout
+apps/etl/tests/test_serialization.py::TestGate3PersistedCompatibility::test_read_and_replay[new-write] | Set DATAXAI_GATE3_BASELINE to the preserved Gate 3 checkout
+apps/etl/tests/test_serialization.py::test_frozen_token_acceptance_and_error_contract[gate3_codec-reordered] | Set DATAXAI_GATE3_BASELINE to the preserved Gate 3 checkout
+apps/etl/tests/test_serialization.py::test_frozen_token_acceptance_and_error_contract[gate3_codec-subclass-key] | Set DATAXAI_GATE3_BASELINE to the preserved Gate 3 checkout
+apps/etl/tests/test_serialization.py::test_frozen_token_acceptance_and_error_contract[gate3_codec-alias-key] | Set DATAXAI_GATE3_BASELINE to the preserved Gate 3 checkout
+apps/etl/tests/test_serialization.py::test_frozen_token_acceptance_and_error_contract[gate3_codec-subclass-value] | Set DATAXAI_GATE3_BASELINE to the preserved Gate 3 checkout
+apps/etl/tests/test_serialization.py::test_frozen_token_acceptance_and_error_contract[gate3_codec-surrogate] | Set DATAXAI_GATE3_BASELINE to the preserved Gate 3 checkout
+apps/etl/tests/test_serialization.py::test_frozen_token_acceptance_and_error_contract[gate3_codec-extra-key] | Set DATAXAI_GATE3_BASELINE to the preserved Gate 3 checkout
+apps/etl/tests/test_serialization.py::test_frozen_token_acceptance_and_error_contract[gate3_codec-missing-key] | Set DATAXAI_GATE3_BASELINE to the preserved Gate 3 checkout
+apps/etl/tests/test_serialization.py::test_frozen_token_acceptance_and_error_contract[gate3_codec-unknown-tag] | Set DATAXAI_GATE3_BASELINE to the preserved Gate 3 checkout
+apps/etl/tests/test_serialization.py::test_frozen_token_acceptance_and_error_contract[gate3_codec-integer-text] | Set DATAXAI_GATE3_BASELINE to the preserved Gate 3 checkout
+apps/etl/tests/test_serialization.py::test_frozen_token_acceptance_and_error_contract[gate3_codec-numpy-bits] | Set DATAXAI_GATE3_BASELINE to the preserved Gate 3 checkout
+apps/etl/tests/test_serialization.py::test_frozen_token_acceptance_and_error_contract[gate3_codec-bool-int] | Set DATAXAI_GATE3_BASELINE to the preserved Gate 3 checkout
+apps/etl/tests/test_serialization.py::test_frozen_token_acceptance_and_error_contract[gate3_codec-decimal-bool] | Set DATAXAI_GATE3_BASELINE to the preserved Gate 3 checkout
+apps/etl/tests/test_serialization.py::test_frozen_token_acceptance_and_error_contract[gate3_codec-decimal-float] | Set DATAXAI_GATE3_BASELINE to the preserved Gate 3 checkout
+apps/etl/tests/test_serialization.py::test_frozen_token_acceptance_and_error_contract[gate3_codec-decimal-digits] | Set DATAXAI_GATE3_BASELINE to the preserved Gate 3 checkout
+apps/etl/tests/test_serialization.py::test_frozen_token_acceptance_and_error_contract[gate4_codec-reordered] | Set DATAXAI_GATE4_BASELINE to the preserved Gate 4 checkout
+apps/etl/tests/test_serialization.py::test_frozen_token_acceptance_and_error_contract[gate4_codec-subclass-key] | Set DATAXAI_GATE4_BASELINE to the preserved Gate 4 checkout
+apps/etl/tests/test_serialization.py::test_frozen_token_acceptance_and_error_contract[gate4_codec-alias-key] | Set DATAXAI_GATE4_BASELINE to the preserved Gate 4 checkout
+apps/etl/tests/test_serialization.py::test_frozen_token_acceptance_and_error_contract[gate4_codec-subclass-value] | Set DATAXAI_GATE4_BASELINE to the preserved Gate 4 checkout
+apps/etl/tests/test_serialization.py::test_frozen_token_acceptance_and_error_contract[gate4_codec-surrogate] | Set DATAXAI_GATE4_BASELINE to the preserved Gate 4 checkout
+apps/etl/tests/test_serialization.py::test_frozen_token_acceptance_and_error_contract[gate4_codec-extra-key] | Set DATAXAI_GATE4_BASELINE to the preserved Gate 4 checkout
+apps/etl/tests/test_serialization.py::test_frozen_token_acceptance_and_error_contract[gate4_codec-missing-key] | Set DATAXAI_GATE4_BASELINE to the preserved Gate 4 checkout
+apps/etl/tests/test_serialization.py::test_frozen_token_acceptance_and_error_contract[gate4_codec-unknown-tag] | Set DATAXAI_GATE4_BASELINE to the preserved Gate 4 checkout
+apps/etl/tests/test_serialization.py::test_frozen_token_acceptance_and_error_contract[gate4_codec-integer-text] | Set DATAXAI_GATE4_BASELINE to the preserved Gate 4 checkout
+apps/etl/tests/test_serialization.py::test_frozen_token_acceptance_and_error_contract[gate4_codec-numpy-bits] | Set DATAXAI_GATE4_BASELINE to the preserved Gate 4 checkout
+apps/etl/tests/test_serialization.py::test_frozen_token_acceptance_and_error_contract[gate4_codec-bool-int] | Set DATAXAI_GATE4_BASELINE to the preserved Gate 4 checkout
+apps/etl/tests/test_serialization.py::test_frozen_token_acceptance_and_error_contract[gate4_codec-decimal-bool] | Set DATAXAI_GATE4_BASELINE to the preserved Gate 4 checkout
+apps/etl/tests/test_serialization.py::test_frozen_token_acceptance_and_error_contract[gate4_codec-decimal-float] | Set DATAXAI_GATE4_BASELINE to the preserved Gate 4 checkout
+apps/etl/tests/test_serialization.py::test_frozen_token_acceptance_and_error_contract[gate4_codec-decimal-digits] | Set DATAXAI_GATE4_BASELINE to the preserved Gate 4 checkout
+apps/etl/tests/test_serialization.py::test_frozen_and_candidate_read_each_others_exact_representations[gate3_codec] | Set DATAXAI_GATE3_BASELINE to the preserved Gate 3 checkout
+apps/etl/tests/test_serialization.py::test_frozen_and_candidate_read_each_others_exact_representations[gate4_codec] | Set DATAXAI_GATE4_BASELINE to the preserved Gate 4 checkout
+apps/etl/tests/test_serialization.py::test_post_dtype_regenerates_once_and_requires_exact_key_types[str] | Set DATAXAI_GATE4_BASELINE to the preserved Gate 4 checkout
+apps/etl/tests/test_serialization.py::test_post_dtype_regenerates_once_and_requires_exact_key_types[_TextSubclass] | Set DATAXAI_GATE4_BASELINE to the preserved Gate 4 checkout
+apps/etl/tests/test_serialization.py::test_post_dtype_mismatch_matches_gate4_and_compares_in_order[numpy-width] | Set DATAXAI_GATE4_BASELINE to the preserved Gate 4 checkout
+apps/etl/tests/test_serialization.py::test_post_dtype_mismatch_matches_gate4_and_compares_in_order[bool] | Set DATAXAI_GATE4_BASELINE to the preserved Gate 4 checkout
+apps/etl/tests/test_serialization.py::test_post_dtype_mismatch_matches_gate4_and_compares_in_order[float] | Set DATAXAI_GATE4_BASELINE to the preserved Gate 4 checkout
+apps/etl/tests/test_serialization.py::test_post_dtype_mismatch_matches_gate4_and_compares_in_order[signed-zero] | Set DATAXAI_GATE4_BASELINE to the preserved Gate 4 checkout
+apps/etl/tests/test_serialization.py::test_post_dtype_mismatch_matches_gate4_and_compares_in_order[decimal-scale] | Set DATAXAI_GATE4_BASELINE to the preserved Gate 4 checkout
+apps/etl/tests/test_serialization.py::test_pre_comparison_array_construction_failure_matches_gate4 | Set DATAXAI_GATE4_BASELINE to the preserved Gate 4 checkout
+
+apps/etl/tests/test_staging_reader.py::test_cross_version_read_and_replay[gate2-to-gate3] | Set DATAXAI_GATE2_BASELINE to the preserved Gate 2 checkout
+apps/etl/tests/test_staging_reader.py::test_cross_version_read_and_replay[gate3-to-gate2] | Set DATAXAI_GATE2_BASELINE to the preserved Gate 2 checkout
+
+# --- Platform-specific (1) ---------------------------------------------------
+# Exercises a Windows-only file-handle ownership path; it runs on Windows.
+apps/etl/tests/test_snapshot_failures.py::test_windows_handle_conversion_failure_survives_unlink_failure | Windows handle ownership path.
