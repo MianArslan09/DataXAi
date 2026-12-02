@@ -38,7 +38,7 @@ Defined in 4.9, enforced later (plan v2 §5.7).
 | `HELD_TIMEZONE_UNKNOWN` | Row | The row's date evidence has `timezone_status = 'TIMEZONE_UNKNOWN'`: it has no explicit offset, and its profile documents no timezone. A row with its own offset still normalizes to UTC under an unconfigured profile. | D2 |
 | `HELD_DATE_UNRESOLVED` | Row | The date could not be interpreted (an `issue_code` is present) | D2 |
 | `HELD_INVOICE_MISSING` | Row | Blank invoice, so the cancellation status is unknown | D3 |
-| `HELD_TYPE_UNRESOLVED` | Row | Unparseable quantity or price, once Gate 4 reports it as a row outcome | D9 / Gate 4 |
+| `HELD_TYPE_UNRESOLVED` | Row | A value that could not be converted, reported as a row outcome under `interpretation-v2` (Gate 4): the row's evidence has a non-empty `conversion_issues` | D9 / Gate 4 |
 | `EXCLUDED_NON_PRODUCT` | Per analysis | A non-product line: left out of product demand and customer value | D5 |
 | `EXCLUDED_UNIDENTIFIED_CUSTOMER` | Per analysis | A line with no customer: left out of customer value only | D6 |
 
@@ -219,9 +219,14 @@ Profile `pk-presentation` v1: `Asia/Karachi` (UTC+05:00), `DMY`, PKR. Cutoff 202
 
 ## 9. Before and after Gate 4
 
-**Before Gate 4:** any batch with an unparseable quantity or price fails as a whole, and the ingestion stops. For the full presentation file that is batch 0 in both layouts, so **no presentation row reaches an eligibility decision today**. The `_no_type_faults` variant has no such values and is the file for demonstrations until Gate 4.
+**Before Gate 4:** any batch with an unparseable quantity or price fails as a whole, and the ingestion stops. For the full presentation file that is batch 0 in both layouts, so **no presentation row reaches an eligibility decision** under an earlier version. The `_no_type_faults` variant has no such values and was the file for demonstrations until Gate 4.
 
 **After Gate 4:** each unparseable value becomes a per-row `UNRESOLVED` conversion outcome under a new transformation version, and the row carries `HELD_TYPE_UNRESOLVED`. The other rows in the batch then proceed normally. Earlier transformation versions must still replay exactly.
+
+**Gate 4 amendment (design D16, `docs/etl-row-conversion-outcomes.md`), accepted with Gate 4 on 2026-12-03:**
+- **Identification:** under `interpretation-v2` the stored evidence schema is `interpretation-outcome-v2`. A row carries `HELD_TYPE_UNRESOLVED` when its `conversion_issues` list is non-empty. Each entry names the canonical field and a reason code, for example `unit_price` / `PRICE_UNPARSEABLE`. The raw value is read from staging, never from the evidence.
+- **Holds stack:** a row can carry `HELD_TYPE_UNRESOLVED` together with `HELD_DATE_UNRESOLVED` (an `issue_code` is present) or `HELD_TIMEZONE_UNKNOWN`. A row whose only problem is a value keeps its true date status, for example `UTC_NORMALIZED`.
+- **Legacy versions:** ingestions under earlier versions never complete when a value cannot be converted, so they never produce rows with this hold.
 
 ## 10. Open items
 

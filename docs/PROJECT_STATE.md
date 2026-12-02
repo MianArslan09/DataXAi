@@ -2056,3 +2056,58 @@ Branch `feat/etl-4.9-verification`, based on `a749c32`:
 | Gate 2 documents | `d7279db` | Dataset spec, source profiles, loading rules |
 
 The push, pull request, Linux CI and merge are still to do, each with the owner's approval. Gate 4 (per-row conversion outcomes) is next and needs separate authorization; Gate 3 follows Gate 4's acceptance.
+
+## 2026-12-03 — Volume 4.9 Gate 4 accepted
+
+**Owner accepted Gate 4 on 2026-12-03** ("Yes, accept Gate 4"). Status: IMPLEMENTED, TESTED, LOCALLY VERIFIED, POSTGRES VERIFIED. Linux CI has not run on it yet. The requirements and design are in [`etl-row-conversion-outcomes.md`](etl-row-conversion-outcomes.md); the owner approved Draft 5 on 2026-12-02, and it was implemented as written. This entry supersedes the Gates 1 and 2 limit that any unreadable quantity or price fails its whole batch, for the new version only.
+
+### What Gate 4 changed
+
+- **A new transformation version, `interpretation-v2`.** Under it, a value that cannot be converted (a quantity, a price or an identifier) marks only its own row `UNRESOLVED`, and the other rows in the batch carry on. The row's saved outcome names the field and one of 13 reason codes, for example `unit_price` / `PRICE_UNPARSEABLE`. A batch still fails as a whole only when no single source value explains the failure (design D20).
+- **Saved outcome format `interpretation-outcome-v2`:** the date status and issue as before, plus a `conversion_issues` list of `{field, code}` in canonical column order. It holds no raw value; the original value stays in the staged row (FR-07).
+- **Earlier versions are unchanged.** They keep `date-outcome-v1`, still fail the whole batch on an unreadable value, and replay exactly. New versions are added to `ROW_CONVERSION_VERSIONS`, which is append-only.
+- **Activation once per database.** `scripts/check_version_unused.py --activate` checks, read-only, that no stored attempt or completion proof already uses the version name. It then writes a small activation record to `ETL_ACTIVATION_DIR`, outside the repository. The service refuses the new version wherever the record is missing, and refuses any attempt or binding older than the activation. It checks in `stage_and_run_batch`, `run_staged_batch`, `bind_file_ingestion`, `complete_bound_ingestion` and `complete_attempt`, so a historical run can never be reinterpreted under the new rules.
+- **No model or migration change.**
+- **Owner-run demo script** `scripts/run_presentation_ingestion.py`. It checks the data file and answer key against their recorded digests before any write. It then runs a bound ingestion, compares every saved outcome with the answer key by batch and position, checks the staged layout, retries every batch and compares fingerprints, and rechecks the sealed receipt.
+- **Loading rules:** the Gate 4 amendment (design D16) in [`etl-loading-policies.md`](etl-loading-policies.md) defines `HELD_TYPE_UNRESOLVED` as a non-empty `conversion_issues` list.
+
+### Reviews
+
+Codex reviewed Gate 4 twice, and every finding was fixed, each with a test:
+- **First review:** binding and completion could write before the activation check; the demo script created its ingestion before checking the input digests; the staged-layout check was missing; malformed saved evidence was tolerated.
+- **Second review:** `complete_attempt` did not check activation itself; a binding that failed after the script's digest check stranded its ingestion ID.
+
+The fixes are recorded in §11 of the design document.
+
+### Evidence
+
+| Check | Result |
+| --- | --- |
+| Owner's Windows full suite on the final code (2026-12-03) | 1,874 passed, 43 allowed skips, 0 failed; skip checker PASS. This includes 124 Gate 4 tests: 84 without a database, 17 on PostgreSQL and 23 for the demo script. |
+| Migration check | `makemigrations --check`: no changes. The owner ran it on the pre-review code; Claude ran it offline on the final code. |
+| Claude's suite with the databases unreachable | 1,401 passed, 0 failed; every error was an unreachable-database setup error |
+| Activation | `dataxai_completion_review`, activated 2026-12-02T20:04:57Z |
+
+**Owner's demo runs on the final code** (each VERIFIED, with the staged layout matching, row-by-row comparison passing, fingerprints unchanged after the retry, and the receipt recheck matching):
+
+| File | Rows | Batches | `UNRESOLVED` | `SAFE` |
+| --- | --- | --- | --- | --- |
+| `pk_presentation_v1.csv` | 73,432 | 2 | 569 | 72,863 |
+| `pk_presentation_v1.xlsx` | 73,432 | 2 | 569 | 72,863 |
+| `pk_presentation_v1_no_type_faults.csv` | 73,432 | 2 | 228 | 73,204 |
+
+These match the design's predictions exactly: 341 unreadable values plus 228 date faults. The reports are in the owner's Downloads folder and are not tracked.
+
+### Limits that remain
+
+- Linux CI has not run on Gate 4.
+- The activation record is a file outside the database. If it is missing, for example after a restore to another machine, the service refuses the new version rather than guessing.
+- `register_attempt` is deliberately not guarded. An attempt registered there can never complete without activation, and it blocks first activation of the same name, so it fails safe.
+- Existing bound ingestions cannot be upgraded; they are ingested again under the new version (D14).
+- Lenient number parsing (spaces, underscores, exponents, Unicode digits) is unchanged across versions (D15). Volume 5 decides whether to flag it.
+- The UCI data has no unreadable quantities or prices, so Gate 4 changes nothing for it, and UCI was not rerun under `interpretation-v2`.
+- `SAFE` is still not validation or warehouse readiness. The `HELD_*` rules are enforced by later volumes.
+
+### Git
+
+Gate 4 is uncommitted on `feat/etl-4.9-verification`, on top of `d4bcb29` (pushed). A code commit and a documentation commit, the push, a pull request with Linux CI, and the merge are still to do, each with the owner's approval. Gate 3, the validation hand-off contract, is next and starts on the owner's instruction.

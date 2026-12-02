@@ -326,3 +326,11 @@ The owner accepted Volume 4.9 Gate 1 (stricter CI and the requirements map) and 
 Use the accepted source profiles in `docs/etl-source-profiles.md` and the rules in `docs/etl-loading-policies.md`. UCI's `Europe/London` time zone is an owner-approved assumption that no run has applied yet. The UCI non-product list is version 2 (28 codes). Keep generated data, logs and evidence outside the repository.
 
 The work is committed on `feat/etl-4.9-verification` and is not pushed or merged yet. Every Git action needs the owner's approval. Gate 4, which turns unreadable values into per-row outcomes, is next and needs separate authorization. Gate 3 comes after Gate 4 is accepted. Branch names and commit subjects keep the project's style (`feat/etl-…`, `feat(etl):`, `docs(etl):`) with plain wording; commit bodies, PR text and code comments are plain, natural English. M Arslan Ahmad is the only author.
+
+## 2026-12-03 — Volume 4.9 Gate 4 accepted
+
+The owner accepted Volume 4.9 Gate 4 (per-row conversion outcomes) on 2026-12-03. It is IMPLEMENTED, TESTED, LOCALLY VERIFIED and POSTGRES VERIFIED; Linux CI has not run on it yet. The owner's final Windows run gave 1,874 passed, 43 allowed skips and 0 failed. All three demo files were VERIFIED row by row against their answer keys. Details are in the [project state](docs/PROJECT_STATE.md#2026-12-03--volume-49-gate-4-accepted) and the design in `docs/etl-row-conversion-outcomes.md`.
+
+Under `interpretation-v2`, a value that cannot be converted marks only its own row `UNRESOLVED`, with the field and a reason code in `interpretation-outcome-v2` evidence. Earlier versions keep `date-outcome-v1` and their whole-batch failure exactly. A row-conversion version must be activated once per database (`scripts/check_version_unused.py --activate`, record in `ETL_ACTIVATION_DIR`). The service refuses it, and anything older than its activation, at every entry point and in `complete_attempt`. Keep `ROW_CONVERSION_VERSIONS` append-only, and never put raw values in outcome evidence. Conversion outcomes are not validation: validation, healing and quarantine stay in Volume 5.
+
+Gate 4 is uncommitted on `feat/etl-4.9-verification`. Every Git action needs the owner's approval. Gate 3, the validation hand-off contract, is the last Volume 4.9 gate and starts on the owner's instruction. Volume 5 remains gated.
