@@ -318,3 +318,11 @@ Volume 4.7 is formally closed and integrated. The owner accepted Volume 4.8 Gate
 Keep the current product scoped to one business with role-based access control. Multi-shop and multi-tenant SaaS belong in Future Enhancements. If the thesis mandates either capability, record the academic requirement for reconciliation. This decision confers no authority to change ETL, authorization or warehouse models.
 
 Volume 4.9, the Final ETL Verification Checkpoint, requires a separately approved bounded plan and owner authorization. Volume 5 remains gated.
+
+## 2026-12-02 — Volume 4.9 Gates 1 and 2 accepted
+
+The owner accepted Volume 4.9 Gate 1 (stricter CI and the requirements map) and Gate 2 (source profiles, the synthetic demo dataset and the loading rules) on 2026-12-02. Both are IMPLEMENTED, TESTED and LOCALLY VERIFIED; the full UCI profile also makes Gate 2 UCI VERIFIED. The owner's final Windows run gave 1,750 passed, 43 allowed skips and 0 failed. Details are in the [project state](docs/PROJECT_STATE.md#2026-12-02--volume-49-gates-1-and-2-accepted).
+
+Use the accepted source profiles in `docs/etl-source-profiles.md` and the rules in `docs/etl-loading-policies.md`. UCI's `Europe/London` time zone is an owner-approved assumption that no run has applied yet. The UCI non-product list is version 2 (28 codes). Keep generated data, logs and evidence outside the repository.
+
+The work is committed on `feat/etl-4.9-verification` and is not pushed or merged yet. Every Git action needs the owner's approval. Gate 4, which turns unreadable values into per-row outcomes, is next and needs separate authorization. Gate 3 comes after Gate 4 is accepted. Branch names and commit subjects keep the project's style (`feat/etl-…`, `feat(etl):`, `docs(etl):`) with plain wording; commit bodies, PR text and code comments are plain, natural English. M Arslan Ahmad is the only author.

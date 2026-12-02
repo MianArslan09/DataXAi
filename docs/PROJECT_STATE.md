@@ -2001,3 +2001,58 @@ The owner's technical commit `6627b317457a31bb25fb288b6e3cb402b8d6500e` descends
 Documentation integration remains pending separate owner-controlled Git actions. The qualification guide records the environments, exact evidence identities, skipped-case attribution and limits. [ETL environment qualification](etl-environment-qualification.md)
 
 Volume 4.9 is the next planned checkpoint. Its bounded plan and execution require separate authorization. The loading policy for unknown source timezones and nullable cancellation markers and the staging-to-validation handoff remain open.
+
+## 2026-12-02 — Volume 4.9 Gates 1 and 2 accepted
+
+Volume 4.9 follows plan v2 (approved 2026-11-30), with the gates in the order 1 → 2 → 4 → 3. The work starts from `main` at `a749c32` (PR #21).
+
+### Gate 1: stricter CI and the requirements map
+
+**Owner accepted on 2026-12-02.** After running the full suite, the owner said to move on to the next gate. Status: IMPLEMENTED, TESTED, LOCALLY VERIFIED. Codex reviewed Gate 1 three times; the last review found no blocking defect.
+
+- CI now runs a PostgreSQL preflight before the tests and stops with a clear message if a required test database can't be reached. Staging PostgreSQL tests are now required in CI, as the source tests already were.
+- After the tests, CI compares every skipped test with an approved list (`ci/allowed_skips_linux.txt`), so an unexpected skip fails the build. The JUnit report is uploaded as an artifact.
+- The check for the local source test database moved into `config/source_database.py`, so the tests and the preflight reject the same targets.
+- `docs/requirements-traceability.md` maps every thesis requirement (FR-01 to FR-25, NFR-01 to NFR-14) to the code and tests behind it, or to the volume that will build it.
+
+Owner's Windows run: 1,636 passed, 43 allowed skips, 0 failed; skip checker PASS.
+
+### Gate 2: source profiles, demo dataset and loading rules
+
+**Owner accepted on 2026-12-02.** Status: IMPLEMENTED, TESTED, LOCALLY VERIFIED, UCI VERIFIED (the profiler run on the full UCI workbook). Codex reviewed Gate 2 three times. Each blocking finding was fixed and rechecked, and the final review found none left.
+
+| Deliverable | Result |
+| --- | --- |
+| Demo dataset spec (`docs/presentation-dataset-spec.md`) | Draft 4, approved by the owner (decision D18) after three Codex reviews |
+| Generator (`scripts/generate_presentation_dataset.py`) | Owner's run matched the expected output exactly: 73,432 rows, 1,820 planted faults, 341 unreadable quantities or prices. The variant without them has 1,479 faults and none unreadable. Data lives in `D:\DataXAi-Data\presentation`, outside the repository. |
+| Profiler (`scripts/profile_source_file.py`, version 1.3.0) | Owner's runs: the demo CSV, the demo Excel file and the variant each passed all 13 conformance checks; the UCI workbook profiled with all 1,067,371 rows read and 0 unreadable quantities or prices |
+| Source profiles (`docs/etl-source-profiles.md`) | `uci-online-retail-ii` and `pk-presentation`, with evidence for each property |
+| Loading rules (`docs/etl-loading-policies.md`) | D2–D6, the eligibility codes and two worked examples. Codex checked the arithmetic. |
+| Characterization tests | 15 tests that record how the current pipeline treats each profile |
+
+**Owner decisions made during the gate:**
+- **D2-UCI:** UCI times are read as `Europe/London` (profile version 2). This is an approved assumption, not a fact stated by the source. The evidence: summer and winter trading hours differ by only 0.12 hours on average, where UTC storage would give 1 hour. It hasn't been applied to any run yet; the stored UCI rows stay `TIMEZONE_UNKNOWN` until a new transformation attempt uses version 2.
+- **UCI non-product list v2:** 28 codes covering 6,014 rows. List v1 (23 codes) missed five gift-voucher codes, which Codex's review found. `GIFT`, `DCGSLBOY`, `DCGSLGIRL` and `C3` stay treated as products.
+- **Demo profile:** `Asia/Karachi`, `DMY`, PKR. The time zone is a stated design assumption of the synthetic data.
+
+**Final owner run (2026-12-02):** 1,750 passed, 43 allowed skips, 0 failed in 252 seconds; skip checker PASS. The logs and JUnit reports are in the owner's Downloads folder and are not tracked.
+
+### Limits that remain
+
+- Any unreadable quantity or price still fails its whole batch, so the full demo file stops at batch 0. Gate 4 is planned to change this into per-row outcomes.
+- The loading rules define eligibility; Volumes 5, 6, 8 and 9 will enforce them.
+- No rule yet stops overlapping exports (a January file followed by a January–February file) from counting a month twice. This must be decided before warehouse publication.
+- The synthetic data proves how the software behaves. Forecast and customer-value quality should be measured on real data.
+- Linux CI has not run on this work yet.
+
+### Git
+
+Branch `feat/etl-4.9-verification`, based on `a749c32`:
+
+| Commit | SHA | Contents |
+| --- | --- | --- |
+| Gate 1 | `f9a052e` | CI checks, preflight, skip lists, requirements map |
+| Gate 2 code | `f7d8d9f` | Generator, profiler, tests, sample fixtures |
+| Gate 2 documents | `d7279db` | Dataset spec, source profiles, loading rules |
+
+The push, pull request, Linux CI and merge are still to do, each with the owner's approval. Gate 4 (per-row conversion outcomes) is next and needs separate authorization; Gate 3 follows Gate 4's acceptance.

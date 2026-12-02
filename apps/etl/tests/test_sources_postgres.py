@@ -12,10 +12,11 @@ import pytest
 from decouple import config
 from django.conf import settings
 from sqlalchemy import create_engine, text
-from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError, OperationalError
 
+from config.source_database import REQUIRED_SOURCE_TARGET_ERROR as _TARGET_ERROR
 from config.source_database import test_source_database_url as resolve_test_url
+from config.source_database import validate_required_source_test_url as _approved_source_url
 from config.source_database import validate_test_source_url
 from etl.exceptions import SourceConnectionError
 from etl.sources import CANONICAL_COLUMNS, PostgresSource
@@ -24,27 +25,8 @@ POSTGRES_SKIP_REASON = (
     "Source PostgreSQL unavailable; check TEST_SOURCE_DATABASE_URL or SOURCE_POSTGRES_* "
     "and server availability (credentials withheld)"
 )
-_TARGET_ERROR = "Required source tests need the explicit local seeded test target; URL withheld."
 _SEED_ERROR = "Required PostgreSQL retail fixture identity, permissions or contents are incorrect."
 _FIXTURE = Path(__file__).parent / "fixtures" / "online_retail_ii_sample.csv"
-
-
-def _approved_source_url(explicit):
-    if not explicit:
-        raise ValueError(_TARGET_ERROR)
-    validate_test_source_url(explicit)
-    url = make_url(explicit)
-    if (
-        url.drivername != "postgresql+psycopg"
-        or url.host not in {"localhost", "127.0.0.1", "::1"}
-        or url.port != 5433
-        or url.database != "dataxai_source"
-        or url.username != "dataxai_source"
-        or url.query
-        or any(os.environ.get(key) for key in ("PGHOSTADDR", "PGSERVICE", "PGOPTIONS"))
-    ):
-        raise ValueError(_TARGET_ERROR)
-    return explicit
 
 
 def required_source_url():

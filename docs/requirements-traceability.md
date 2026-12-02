@@ -1,0 +1,106 @@
+# DataXAi Requirements Traceability
+
+| Field | Value |
+| --- | --- |
+| Author | M Arslan Ahmad (project owner) |
+| Version | 1, Volume 4.9 Gate 1 |
+| Date | 2026-11-30 |
+| Requirements baseline | Thesis Chapters 1–4: FR-01..FR-25 (§3.3, pp. 45–48) and NFR-01..NFR-14 (§3.6, pp. 55–59) |
+| Code baseline | `main` at `a749c326ded2e2949c74467e891bbd86d1c7dc60` (PR #21) |
+| Scope | Single business with role-based access control (owner decision, 2026-11-30). Multi-shop and multi-tenant work is deferred. |
+
+This document maps every thesis requirement to the evidence that already exists, or to the volume that will deliver it.
+
+**It records prior evidence; nothing was rerun to produce it.**
+
+- Test files and code locations were checked to exist at the code baseline.
+- Execution results come from the dated checkpoints in [`PROJECT_STATE.md`](PROJECT_STATE.md), with the provenance recorded there: owner-executed, Codex-reported, or CI.
+- Thesis requirement IDs differ from the handbook Volume 1 numbering, so always cite thesis IDs.
+
+## 1. Status key
+
+| Status | Meaning |
+| --- | --- |
+| **E** | Implemented and tested in Volume 4, with recorded evidence |
+| **E\*** | Implemented and tested, but the thesis's verification procedure has not been executed exactly as written. The gap is listed in §4. |
+| **P** | Partly implemented or partly evidenced. The missing part and its owner volume are named. |
+| **Pol** | Awaiting a policy that is planned for Volume 4.9 Gate 2, to be enforced by the named later volume. Not yet defined. |
+| **G4** | Scheduled for Volume 4.9 Gate 4 (per-row conversion outcomes). Not yet implemented. |
+| **V*n*** | Awaits Volume *n* |
+| **R** | Deferred by the single-business scope decision; needs owner-approved reconciliation with the thesis. It is never claimed as met. |
+
+## 2. Functional requirements (thesis §3.3)
+
+| ID | Requirement (short form) | Status | Evidence | Remaining work and owner |
+| --- | --- | --- | --- | --- |
+| FR-01 | Authenticate each user and check the assigned role before a protected operation | P | JWT login, refresh and identity: `apps/accounts/tests/test_auth.py`, `apps/accounts/tests/test_me_endpoint.py`. Role permission classes exist and are tested: `apps/core/tests/test_permissions.py`. | Views apply only `IsAuthenticated` or `AllowAny` today. The code's roles are Admin, Data Engineer and Business Analyst (`apps/accounts/models.py`), but the thesis and the scope decision use Admin, Manager and Seller: **reconciliation item RC-2** (§5). Role checks on every protected operation: V10. |
+| FR-02 | Only the Admin creates and deactivates accounts and assigns roles; a deactivated account is denied on its next request | P, R | `User.Role` model (`apps/accounts/models.py`) | No account-management API and no deactivation recheck: V10. "Business access" assignment: **R**. |
+| FR-03 | Seller and Manager requests are limited to their own business | **R** | — | Multi-shop deferred (2026-11-30) |
+| FR-04 | Only an Admin makes platform-wide changes such as source connections; changes are logged; credentials stay on the server | P | Source credentials are server-side configuration only: `config/source_database.py`, [`SOURCE_DATABASE_CONFIGURATION.md`](SOURCE_DATABASE_CONFIGURATION.md), `apps/etl/tests/test_source_configuration.py` | No audited, Admin-managed source-connection record. Open owner decision **RC-3** (§5); V10. |
+| FR-05 | A Seller uploads CSV or XLSX, or requests a PostgreSQL import; the receipt identifies source and submission | P, R | CSV, Excel and PostgreSQL adapters: `apps/etl/tests/test_sources_csv.py`, `test_sources_excel.py`, `test_sources_postgres.py`. Ingestion identity: `StagingIngestion`; `apps/etl/tests/test_ingestion_runs.py`. | Upload endpoint and Submission receipt: V10 and V10a. "Configured for the business" and "identified as to business": **R**. |
+| FR-06 | Report an unreadable source or a missing required column; pass an empty value in a present column to record-level validation | P | Detection: `apps/etl/tests/test_sources_csv.py` (`test_missing_required_columns_raises`, `test_malformed_csv_raises_malformed_source_error`); `apps/etl/tests/test_sources_excel.py` (`test_invalid_workbook_raises_malformed_source_error`, `test_unknown_sheet_name_raises_malformed_source_error`). Empty values stay nullable through type conversion (`apps/etl/tests/test_transforms_type_converter.py`). | Reporting the reason to the user: V10. An **unparseable** value currently fails its whole batch; per-row outcomes are scheduled for **G4** (not yet implemented). |
+| FR-07 | Save each extracted row as received, with its source, sheet or table, batch number, extraction time and position | **E** | SER-v1 serialization (`apps/etl/tests/test_serialization.py`); atomic raw staging (`apps/etl/tests/test_staging_persistence.py`); verified reconstruction (`apps/etl/tests/test_staging_reader.py`); `StagingRecord.row_position`. [`PROJECT_STATE.md`](PROJECT_STATE.md) checkpoints: "SourceBatch Serialization Contract (SER-v1) - Formal Owner Acceptance Record, 2026-10-24", "Volume 4.4.3 — Atomic Raw Staging Persistence: Formal Owner Acceptance, 2026-10-30", "Volume 4.4.4 — SourceBatch Reconstruction and Replay: FORMALLY OWNER ACCEPTED — 2026-10-31". | Later decisions must refer back to the staged row. Gate 3 contract (C5) defines that reference for Volume 5. |
+| FR-08 | A Manager chooses a submission to process; the run is linked to the submission and rules version | V10a, V5 | — | Submission/Execution records and dispatch: V10a. Rules version: V5. "Linked to the business": **R**. |
+| FR-09 | Show Awaiting Processing, Processing, Complete or Failed, with row counts | P | Internal states exist: `PipelineRun.Status`, `StagingIngestion.Status` (`apps/etl/models.py`) | User-facing vocabulary and mapping: decision D8, applied in V10 |
+| FR-10 | A retry of the same run and batch reuses the committed outcome; each source row is counted once | E (attempt level), Pol | Outcome persistence and identical-retry verification (4.4.5); claim fencing and recovery (4.4.6): `apps/etl/tests/test_transformation_attempts.py`, `test_attempt_claims.py`, `test_pipeline_runs.py`. Checkpoints: "2026-11-02 — Volume 4.4.5: Implementation and Verification Completed; Owner Acceptance Pending" (its formal acceptance is recorded in the next checkpoint) and "2026-11-04 — Volume 4.4.6: Formal Owner Acceptance". | "Counted once in an aggregate": policy D4 (Gate 2), enforced in V6, V8 and V9 |
+| FR-11 | A Manager sets versioned validation rules, alert thresholds and acceptable repairs | V5, V6, V7 | — | "For the business they are responsible for": **R** qualifier |
+| FR-12 | Save the failed type conversion or business rule, with the original input value, against the source row and field | G4, V5 | Raw values are preserved in staging (FR-07) | G4 is scheduled to turn conversion failures into per-row outcomes; V5 will record the finding |
+| FR-13 | Business rules, z-scores and Isolation Forest on eligible records, with flagged, assessed and not-assessed rows per method | V5, V7 | — | Rules: V5. Statistical methods: V7. The synthetic fault manifest planned for Gate 2 will support scoring against known faults. |
+| FR-14 | Keep signed return quantities; flag unexplained sign conflicts | P, Pol | Signed values preserved: `apps/etl/tests/test_transforms_type_converter.py` (`test_negative_integer_preserved`, `test_csv_negative_quantity_preserved`, `test_negative_price_preserved`). Cancellation marker: `apps/etl/tests/test_transforms_business_rules.py`. | Return accounting: policy D4 (Gate 2). Sign-conflict findings: V5. |
+| FR-15 | Automated repair only when the active rule permits it; estimates marked; an anomaly score alone changes nothing | V6 | — | — |
+| FR-16 | Each correction in a separate processed record with full provenance | V6 | — | — |
+| FR-17 | Mug-price example: source line retained, processed line corrected after authorization | V6 | — | — |
+| FR-18 | Quarantine unresolved items, identifying field, reason and affected analyses | V6 | — | — |
+| FR-19 | A Manager inspects quarantine and records decisions without overwriting earlier ones | V6 | — | — |
+| FR-20 | A sale with a missing customer counts in weekly product units but not in customer histories | Pol | — | Policy D6 (Gate 2); enforced in V6, V8 and V9 |
+| FR-21 | Prophet forecast of weekly units per product | V8, V11 | — | — |
+| FR-22 | 90-day net spend for an identified customer (BG/NBD → XGBoost), with currency shown | V9, V11 | — | Currency will come from the source profile planned for Gate 2. Net-spend definition: D4. |
+| FR-23 | Keep the untreated, simple-repair and DataXAi-repair histories for evaluation | V16, V6 | — | The synthetic fault manifest planned for Gate 2 will supply known faults |
+| FR-24 | Show repair facts with template and Groq explanations; read-only, authorized facts | V12 | — | "Authorized for that business": **R** qualifier |
+| FR-25 | Fall back to the template explanation when Groq is unavailable | V12 | — | — |
+
+## 3. Non-functional requirements (thesis §3.6)
+
+| ID | Requirement (short form) | Status | Evidence | Remaining work and owner |
+| --- | --- | --- | --- | --- |
+| NFR-01 | Background response: return an execution reference without waiting for the worker | V10a | — | Celery dispatch (Celery is configured, but no tasks exist) |
+| NFR-02 | Bounded extraction and staging: sequential batches, no retained earlier batches | P | Sequential bounded coordinator (4.5.3a): `apps/etl/tests/test_ingestion_runs.py`. UCI staged in 22 batches of 50,000 (4.4.7 and 4.5.3b). | The thesis procedure has not been recorded: 1,000 and 10,000 rows at 1,000 per batch, live batch-reference instrumentation, and peak worker and container memory. Gap **NG-1**. |
+| NFR-03 | Concurrency limit; waiting submissions keep their references | V10a | — | "Two business submissions": **R** wording |
+| NFR-04 | Stage all 1,067,371 UCI rows on the specified host with bounded batches | P | Checkpoint "2026-11-25 — Volume 4.5.3b: Evidence-Gated Ingestion Completion": workbook SHA-256 recorded; 525,461 and 541,910 rows across 22 batches; 1,067,371 staged; ingestion COMPLETE and sealed. Also checkpoint "2026-11-05 — Volume 4.4.7: Real UCI/PostgreSQL Loading & Performance Verification — Formal Owner Acceptance". | Peak memory was not measured, and no container restart count was recorded. Host equivalence is unverified. Gap **NG-2**. |
+| NFR-05 | Committed staging, metadata, attempts and results survive application and database restarts | P | PostgreSQL persistence of staging, attempts and results (4.4.3–4.4.5). The sealed completion proof persisted across a Docker Desktop restart (4.5.3b). Reconstruction needs no live source (4.4.4, `load_source_batch`). | The thesis procedure has not been executed as one recorded run: record identifiers, counts, positions and fingerprints; restart; require exact agreement; reconstruct a batch with the source disconnected. Gap **NG-3**. |
+| NFR-06 | Atomic batch outcome, reuse on redelivery, claim fencing | E\* | Atomic outcome persistence and identical-retry verification (4.4.5). Generation fencing and recovery (4.4.6): `apps/etl/tests/test_attempt_claims.py` (`test_terminal_writes_and_renewal_are_fenced`, `test_recovery_advances_generation_without_changing_source_or_identity`). Post-commit acknowledgment loss simulated (4.6 Gate 3). | The thesis procedure stops a **worker** before and after commit. There are no workers until V10a. Gap **NG-4**. |
+| NFR-07 | Committed facts readable during a Redis outage; finite transient retries | V10a | — | — |
+| NFR-08 | Completion withheld until scope, staged batches and results reconcile; staged-range replay reads only requested batches | E\* | COMPLETE certifies bound extraction, staging and interpretation (4.5.3b): `apps/etl/tests/test_ingestion_completion.py`. Staged-range continuation without upstream extraction (4.5.3a): `apps/etl/tests/test_ingestion_runs.py`. UCI interruption, recovery and acknowledgment (4.5.3b). | "Submission" status: V10a. PostgreSQL-source completion: deferred. The exact two-sheet procedure (interrupt after sheet one, replay with the source disconnected, require an incomplete status) has not been recorded as one run. Gap **NG-5**. |
+| NFR-09 | Decision facts and template available without waiting for Groq | V12 | — | — |
+| NFR-10 | One effective review decision under concurrent reviews | V6 | — | — |
+| NFR-11 | Explanations and outputs tied to the decision version or run they describe | V6, V12 | — | — |
+| NFR-12 | Business isolation on every lookup, status request and queued operation | **R** | — | Multi-shop deferred (2026-11-30) |
+| NFR-13 | Server-side role and account checks; only the Manager runs UC-04 and resolves UC-05 | P, R | Permission classes are tested (`apps/core/tests/test_permissions.py`) but not yet applied to views | V10, together with **RC-2**. "Assigned business": **R**. |
+| NFR-14 | Credentials and the Groq key stay server-side; Groq receives only authorized facts | P | Credential-free source labels: `apps/etl/tests/test_staging_models.py` (`test_source_reference_rejects_unsanitized_or_oversized_values`). An invalid test source URL is rejected without echoing it (`validate_test_source_url` in `config/source_database.py`). Sanitized diagnostics (4.6). | Groq request content: V12 |
+
+## 4. Evidence gaps against the thesis verification procedures
+
+These gaps are recorded, not scheduled. **None is executed in Volume 4.9 unless the owner schedules it separately.** No reruns were performed for this document.
+
+| Gap | Requirement | What is missing | Suggested home |
+| --- | --- | --- | --- |
+| NG-1 | NFR-02 | The 1,000-row and 10,000-row runs at 1,000 per batch, with live batch-reference instrumentation and peak worker and container memory. The 4.4.7 checkpoint states that constant-memory operation is not claimed. | V13 (Testing Hardening), or an owner-scheduled run |
+| NG-2 | NFR-04 | Peak memory and container restart count for the full UCI run. Host equivalence: the thesis specifies an AMD Ryzen 5, 16 GB RAM, Windows 11 Pro, WSL2 Ubuntu and Docker Compose; the recorded runs used the Windows development environment with PostgreSQL in Docker Desktop. The owner's stated machine (HP ProBook 445 G8, 16 GB) is unverified until the Volume 4.9 environment check. | V13 or V14 |
+| NG-3 | NFR-05 | One recorded restart procedure with exact before-and-after agreement and disconnected-source reconstruction | V13 or V14 |
+| NG-4 | NFR-06 | The worker-stop procedure (needs Celery workers) | V10a |
+| NG-5 | NFR-08 | The exact two-sheet interrupt-and-replay procedure, with an incomplete status at submission level | V10a or V13 |
+
+## 5. Reconciliation items for the owner
+
+| Item | Description |
+| --- | --- |
+| RC-1 | **Multi-shop scope (R rows).** Wholly multi-shop: FR-03 and NFR-12. Business qualifiers: FR-02, FR-04, FR-05, FR-08, FR-11, FR-24, NFR-03 and NFR-13. Also UC-04, UC-05, UC-10, §3.3, §3.8, §3.9.3, §4.2, §4.4.1, §4.5.1, §4.5.3, §4.5.4 and Figures 4.11, 4.17(c) and 4.17(e). These need owner-approved reconciliation with the thesis and must never be claimed as met. |
+| RC-2 | **Role vocabulary.** The code defines Admin, Data Engineer and Business Analyst. The thesis and the 2026-11-30 scope decision use Admin, Manager and Seller. A mapping or rename needs an owner decision before Volume 10 applies role checks to views. |
+| RC-3 | **FR-04 source connections.** Choose between an audited, Admin-managed source-connection record and the current server-side environment configuration. |
+
+## 6. Maintenance
+
+- Update this document when a volume delivers or changes a requirement's status.
+- Cite the dated `PROJECT_STATE.md` checkpoint and the test files.
+- Keep earlier statuses in Git history rather than rewriting them in place.
+- An **E** status needs recorded execution evidence. Implementation alone is not enough.
