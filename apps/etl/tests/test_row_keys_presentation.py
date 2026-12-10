@@ -22,13 +22,13 @@ from collections import Counter
 
 import openpyxl
 import pytest
+from scripts import generate_presentation_dataset as gen
 
 from etl.row_keys import PrecisionNotice, ReadingTracker, iter_row_keys
 from etl.sources.contract import CANONICAL_COLUMNS
 from etl.sources.csv_source import CsvSource
 from etl.sources.excel_source import ExcelSource
 from etl.tests.test_row_keys import line
-from scripts import generate_presentation_dataset as gen
 
 AMOUNTS = {"Quantity": "quantity", "Price": "unit_price"}
 
