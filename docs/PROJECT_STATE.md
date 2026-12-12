@@ -2111,3 +2111,40 @@ These match the design's predictions exactly: 341 unreadable values plus 228 dat
 ### Git
 
 Gate 4 is uncommitted on `feat/etl-4.9-verification`, on top of `d4bcb29` (pushed). A code commit and a documentation commit, the push, a pull request with Linux CI, and the merge are still to do, each with the owner's approval. Gate 3, the validation hand-off contract, is next and starts on the owner's instruction.
+
+## 2026-12-10 — Volume 4.9 Gate 3 and row keys
+
+M Arslan Ahmad accepted the ETL hand-off and the row-key prerequisite on 2026-12-10. Volume 4 is closed by the owner. Volume 5 [Draft 5](validation-engine-srs.md) is ready for Gate 5.1 review.
+
+> I approve all four Step D decisions as recommended, including the documented Excel precision limitation. Proceed to Step E.
+
+### Decisions recorded on 2026-12-10
+
+| Owner decision | Accepted scope |
+| --- | --- |
+| 1. Implementation differences | All eight differences in [row-key proposal §13.2](etl-row-key-proposal.md#132-accepted-implementation-differences), including field and batch notices, the chunk release rule and the Step C corrections. |
+| 2. Duplicate comparison | Use `row-key-v1` for the eight staged forms. Under [the A5 qualification](etl-row-key-proposal.md#136-owner-decisions), Excel can alter an identifier before staging. The keys can then differ. Report observable precision risks, preserve both sales and create a link only on a digest match. |
+| 3. Volume 5 D15 | Option (a) in [contract §3.2](etl-validation-handoff.md#32-the-documented-call-option-a). Use the existing public converter on a copy with typed null dates, the specified decimal context and separate reconciliation of conversion issues and date outcomes. |
+| 4. Gate 3 | Accept [`etl-validation-handoff-v1`](etl-validation-handoff.md), including C1–C11. Validation reads sealed file ingestions through C8 and owns its own results. |
+
+### Owner verification on Windows
+
+- On 2026-12-07 the owner reproduced three defects. All 10 regression cases passed after the correction. All 100 focused row-key cases then passed in 127.10 s, including six PostgreSQL and four presentation cases. The full CSV and XLSX each matched their 341 expected copies to the correct first rows.
+- On 2026-12-09 both PostgreSQL servers passed preflight. The full suite reported 1,997 passes, 43 allowed skips, zero failures and zero errors in 795.92 s. The 100 row-key cases, 23 contract cases and three source-ingestion cases passed within those totals. Pytest and the Windows skip checker both returned 0. The single JUnit metadata warning and report details are recorded in [§13.7](etl-row-key-proposal.md#137-step-c-corrections-2026-12-07).
+- The prerequisite is IMPLEMENTED, TESTED, LOCALLY VERIFIED and POSTGRES VERIFIED within that scope. Independent review of the corrections under A9 is DEFERRED to the complete Volume 5 review. Linux CI for Gate 3 and the prerequisite is NOT VERIFIED. This documentation pass on 2026-12-10 used the owner's existing evidence.
+
+### Integration and next gate
+
+The following merge records supersede the Git status in the 2026-12-02 and 2026-12-03 checkpoints. PR #22 merged 4.9 Gates 1 and 2 at `7f9e874` on 2026-12-02. PR #23 merged Gate 4 at `1c006e5` on 2026-12-03. The local remote-tracking reference `origin/main` points to `1c006e5`. The worktree remains on `feat/etl-4.9-verification` at `583f132`, whose committed files match that merge. The separate local `main` branch is older.
+
+Gate 3, the prerequisite and Draft 5 await Git integration. Each Git action requires the owner's approval. The owner's column-mapping proposal in `docs/PROJECT_ROADMAP.md` is separate. Formal acceptance of Draft 5 at Gate 5.1 is the next decision. The registered `apps/validation` app is a placeholder. Its implementation, the Great Expectations compatibility run and fresh UCI validation are NOT VERIFIED.
+
+## 2026-12-10 — Volume 5 Gate 5.1 accepted
+
+M Arslan Ahmad accepted [Volume 5 SRS Draft 5](validation-engine-srs.md) and approved planning the Git integration for Gate 3, the row keys and the specification. The owner gave the following instruction.
+
+> approved git integration should be professional and in plain english
+
+The specification defines the work for Gates 5.2–5.6. The earlier Windows results cover the ETL prerequisites. The Validation Engine remains to be built and tested. Independent review of the Step C corrections and Linux CI remain outstanding.
+
+The next step is to agree on the integration branch and review the proposed commits. Keep the roadmap change separate. Each Git action requires the owner's approval. Gate 5.2 requires a separate instruction after integration.

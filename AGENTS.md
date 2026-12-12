@@ -334,3 +334,17 @@ The owner accepted Volume 4.9 Gate 4 (per-row conversion outcomes) on 2026-12-03
 Under `interpretation-v2`, a value that cannot be converted marks only its own row `UNRESOLVED`, with the field and a reason code in `interpretation-outcome-v2` evidence. Earlier versions keep `date-outcome-v1` and their whole-batch failure exactly. A row-conversion version must be activated once per database (`scripts/check_version_unused.py --activate`, record in `ETL_ACTIVATION_DIR`). The service refuses it, and anything older than its activation, at every entry point and in `complete_attempt`. Keep `ROW_CONVERSION_VERSIONS` append-only, and never put raw values in outcome evidence. Conversion outcomes are not validation: validation, healing and quarantine stay in Volume 5.
 
 Gate 4 is uncommitted on `feat/etl-4.9-verification`. Every Git action needs the owner's approval. Gate 3, the validation hand-off contract, is the last Volume 4.9 gate and starts on the owner's instruction. Volume 5 remains gated.
+
+## 2026-12-10 — Volume 4.9 Gate 3 accepted and Volume 5 Draft 5 ready for review
+
+The owner accepted all eight row-key differences, `row-key-v1` with its A5 Excel precision qualification, D15 option (a) and [`etl-validation-handoff-v1`](docs/etl-validation-handoff.md) on 2026-12-10. The [owner's exact decision and evidence](docs/PROJECT_STATE.md#2026-12-10--volume-49-gate-3-and-row-keys) supersede earlier gate summaries. Volume 4 is closed by the owner. PR #22 merged 4.9 Gates 1 and 2 at `7f9e874`. PR #23 merged Gate 4 at `1c006e5`.
+
+The owner's Windows runs cover 100 focused row-key cases on 2026-12-07 and 1,997 full-suite passes with 43 allowed skips and zero failures or errors on 2026-12-09. The Windows checker passed. The prerequisite is IMPLEMENTED, TESTED, LOCALLY VERIFIED and POSTGRES VERIFIED for the recorded scope. Independent review of the corrections is DEFERRED to the complete Volume 5 review. Linux CI for this work is NOT VERIFIED.
+
+The next owner decision is Gate 5.1 acceptance of [Draft 5](docs/validation-engine-srs.md). Gate 3 and prerequisite integration require separate Git approvals. Preserve the owner's roadmap edit. Obtain explicit authorization before Gate 5.2. The owner runs every test, including quick checks, and controls dependency changes. Give PowerShell instructions and keep test logs in Downloads.
+
+Keep the engine in `apps/validation`. Use only contract C8 for ETL access. Follow §3.2 for the typed copy and §3.3 for reconciliation. Use `iter_row_keys` with the 50,000-key cap, retain first-occurrence marks across chunks, consume each chunk before advancing and report both notice types. Confirmation concerns staged values. Keep both sales. Volume 6 owns repair, quarantine and publication.
+
+## 2026-12-10 — Volume 5 Gate 5.1 accepted
+
+The owner accepted [Draft 5](docs/validation-engine-srs.md) and approved Git integration planning. This [decision](docs/PROJECT_STATE.md#2026-12-10--volume-5-gate-51-accepted) supersedes the earlier request for review. Use plain English for commit messages and the pull request. Keep the owner's roadmap changes separate. Ask for approval before each Git action and before starting Gate 5.2.
