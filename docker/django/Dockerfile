@@ -1,5 +1,8 @@
 # Multi-stage build: compile deps in "builder", ship a lean runtime image.
-FROM python:3.12-slim AS builder
+# Python is pinned to the owner's verified Windows version (3.12.10), and packages to
+# requirements/docker-constraints.txt, because the ETL refuses to resume a file binding
+# under a different Python, pandas, numpy or openpyxl version.
+FROM python:3.12.10-slim AS builder
 
 WORKDIR /app
 ENV PIP_NO_CACHE_DIR=1
@@ -10,9 +13,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY requirements/ requirements/
 RUN pip install --upgrade pip \
-    && pip wheel --wheel-dir /wheels -r requirements/prod.txt
+    && pip wheel --wheel-dir /wheels -r requirements/prod.txt -c requirements/docker-constraints.txt
 
-FROM python:3.12-slim
+FROM python:3.12.10-slim
 
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -26,10 +29,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=builder /wheels /wheels
 COPY requirements/ requirements/
 RUN pip install --no-cache-dir --no-index --find-links=/wheels -r requirements/prod.txt \
+    -c requirements/docker-constraints.txt \
     && rm -rf /wheels
 
 COPY . .
-RUN mkdir -p /app/staticfiles && chown -R dataxai:dataxai /app
+# Private ETL folders sit outside the code folder. A new named volume mounted on them
+# copies this owner (uid 1000) and mode 0700, which the ETL snapshot store requires.
+RUN mkdir -p /app/staticfiles && chown -R dataxai:dataxai /app \
+    && mkdir -p /data/snapshots /data/activation /data/uploads \
+    && chown dataxai:dataxai /data/snapshots /data/activation \
+    && chmod 0700 /data/snapshots /data/activation
 
 USER dataxai
 EXPOSE 8000

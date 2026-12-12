@@ -10,3 +10,21 @@ data/
 staticfiles/
 node_modules/
 docs/
+
+# Secrets and local configuration never enter the image; env_file supplies them at run time.
+.env
+.env.*
+!.env.example
+
+# Local environments, private work and evidence stay on the owner's machine.
+dataxaienv/
+venv/
+frontend/
+_local_archives/
+.claude/
+reports/
+uploads/
+media/
+*.log
+*.dump
+*.zip
