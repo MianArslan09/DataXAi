@@ -52,6 +52,7 @@ LOCAL_APPS = [
     "clv",  # M5 (XGBoost half)
     "nlp",  # M6
     "dashboard",  # M7
+    "submissions",  # Volume 10/10a: file submissions and processing (api-10a-v1)
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -113,6 +114,32 @@ ETL_SNAPSHOT_ROOT = config("ETL_SNAPSHOT_ROOT", default="")
 # row-conversion version is activated anywhere. Keep it outside the checkout.
 ETL_ACTIVATION_DIR = config("ETL_ACTIVATION_DIR", default="")
 
+# Backend API integration, contract api-10a-v1 (docs/backend-api-integration.md).
+# The approved single-business scope: one configured business, no business table.
+DATAXAI_BUSINESS_ID = config("DATAXAI_BUSINESS_ID", default="dataxai-demo-store")
+DATAXAI_BUSINESS_NAME = config("DATAXAI_BUSINESS_NAME", default="DataXAi Demo Store")
+# Private folder for uploaded files, outside the checkout and every served root.
+# Empty means uploads are refused until it is configured.
+SUBMISSIONS_UPLOAD_ROOT = config("SUBMISSIONS_UPLOAD_ROOT", default="")
+SUBMISSIONS_MAX_UPLOAD_BYTES = config("SUBMISSIONS_MAX_UPLOAD_BYTES", default=52_428_800, cast=int)
+SUBMISSIONS_XLSX_MAX_ENTRIES = config("SUBMISSIONS_XLSX_MAX_ENTRIES", default=10_000, cast=int)
+SUBMISSIONS_XLSX_MAX_UNCOMPRESSED_BYTES = config(
+    "SUBMISSIONS_XLSX_MAX_UNCOMPRESSED_BYTES", default=524_288_000, cast=int
+)
+SUBMISSIONS_XLSX_MAX_COMPRESSION_RATIO = config(
+    "SUBMISSIONS_XLSX_MAX_COMPRESSION_RATIO", default=200, cast=int
+)
+# "celery" (Docker worker through Redis) or "db_poll" (worker command polling PostgreSQL).
+SUBMISSIONS_DISPATCH = config("SUBMISSIONS_DISPATCH", default="db_poll")
+# The Gate 4-verified ETL claim lifetime.
+SUBMISSIONS_CLAIM_TTL_SECONDS = config("SUBMISSIONS_CLAIM_TTL_SECONDS", default=3600, cast=int)
+SUBMISSIONS_HEARTBEAT_SECONDS = config("SUBMISSIONS_HEARTBEAT_SECONDS", default=30, cast=int)
+SUBMISSIONS_STALE_AFTER_SECONDS = config("SUBMISSIONS_STALE_AFTER_SECONDS", default=120, cast=int)
+# A QUEUED execution older than this is picked up by the worker sweep (lost dispatch).
+SUBMISSIONS_QUEUED_RECOVERY_SECONDS = config(
+    "SUBMISSIONS_QUEUED_RECOVERY_SECONDS", default=60, cast=int
+)
+
 AUTH_USER_MODEL = "accounts.User"
 
 AUTH_PASSWORD_VALIDATORS = [
@@ -152,6 +179,16 @@ CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
+# Submissions sweep (api-10a-v1 §7.4). The Docker worker runs it with an embedded beat
+# and a file scheduler (docker-compose.yml), so it needs no beat tables. A sweep
+# message that waited behind a long job expires instead of piling up.
+CELERY_BEAT_SCHEDULE = {
+    "submissions-sweep": {
+        "task": "submissions.sweep",
+        "schedule": 30.0,
+        "options": {"expires": 25},
+    },
+}
 
 CACHES = {
     "default": {

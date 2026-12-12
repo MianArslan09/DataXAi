@@ -17,6 +17,9 @@ services:
 
   cache:
     image: redis:7-alpine
+    # Reachable only from this computer: the Windows web process queues jobs here.
+    ports:
+      - "127.0.0.1:6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -82,11 +85,18 @@ services:
     build:
       context: .
       dockerfile: docker/django/Dockerfile
-    command: celery -A config worker -l info
+    # One job at a time: each submission run is a long, memory-heavy ETL traversal.
+    # -B runs the submissions sweep (CELERY_BEAT_SCHEDULE) inside this single worker,
+    # with a file scheduler in /tmp so no beat database tables are used.
+    command: >-
+      celery -A config worker -B
+      --scheduler celery.beat:PersistentScheduler -s /tmp/celerybeat-schedule
+      -l info --concurrency 1 --prefetch-multiplier 1
     env_file: .env
     environment:
       DJANGO_SETTINGS_MODULE: config.settings.prod
       POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
       # Build the URL in Python so password special characters are encoded.
       SOURCE_DATABASE_URL: ""
       SOURCE_POSTGRES_HOST: source_db
@@ -95,6 +105,18 @@ services:
       SOURCE_POSTGRES_USER: dataxai_source
       SOURCE_POSTGRES_PASSWORD: ${SOURCE_POSTGRES_PASSWORD:?Set SOURCE_POSTGRES_PASSWORD in .env}
       REDIS_URL: redis://cache:6379/0
+      REDIS_CACHE_URL: redis://cache:6379/1
+      # Submissions worker (docs/backend-api-integration.md section 10). These container
+      # paths replace any Windows paths in .env. The ETL runs only in this worker.
+      ETL_SNAPSHOT_ROOT: /data/snapshots
+      ETL_ACTIVATION_DIR: /data/activation
+      SUBMISSIONS_UPLOAD_ROOT: /data/uploads
+      SUBMISSIONS_DISPATCH: celery
+    volumes:
+      - etl_snapshots:/data/snapshots
+      - etl_activation:/data/activation
+      # The Windows web process writes uploads here; the worker only reads them.
+      - ${SUBMISSIONS_UPLOAD_HOST_DIR:?Set SUBMISSIONS_UPLOAD_HOST_DIR in .env}:/data/uploads:ro
     depends_on:
       db:
         condition: service_healthy
@@ -139,3 +161,6 @@ volumes:
   postgres_data:
   source_postgres_data:
   static_volume:
+  # Private to the worker; never restored or recreated routinely.
+  etl_snapshots:
+  etl_activation:
