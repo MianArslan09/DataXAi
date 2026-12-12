@@ -2,6 +2,21 @@
 
 Inspected on 15 November 2026 at local HEAD `75ef08d` on `feat/etl-4.5.3b-completion-proof`. The root URL configuration mounts Django Admin, `core.urls` and `accounts.urls`. The existing Django templates/static directories and Python CI belong to the backend. React has its own entry point and build under `frontend/`. [Root URL configuration](../../config/urls.py) · [CI workflow](../../.github/workflows/ci.yml)
 
+## Update — 12 December 2026 (Volume 10a)
+
+The Seller submission and Manager batch processing rows in the gap register below are now delivered by Volume 10a, under contract [`api-10a-v1`](../../docs/backend-api-integration.md). API mode uses these routes:
+
+| Method and path | Who may use it | Purpose |
+| --- | --- | --- |
+| POST `/api/submissions/` | Seller only | Upload one CSV or XLSX file with an `Idempotency-Key` |
+| GET `/api/submissions/` | Seller (own only), Manager, Admin | Paginated list, filterable by processing state |
+| GET `/api/submissions/{id}/` | Seller (own only), Manager, Admin | Submission detail |
+| POST `/api/submissions/{id}/execution/` | Manager only | Start processing: 202 for a new execution, 200 for the existing one |
+| GET `/api/executions/{id}/` | Seller (own only), Manager, Admin | Status and progress |
+| GET `/api/executions/{id}/receipt/` | Seller (own only), Manager, Admin | Sealed receipt; `409 receipt_not_ready` until it is sealed |
+
+On 12 December 2026 these routes were **LOCALLY VERIFIED** against Django with PostgreSQL and the Docker worker, through the API and through the browser in API mode. See the [project-state record](../../docs/PROJECT_STATE.md#2026-12-12--volume-10a-accepted-sales-file-submissions-processing-and-receipts). The sections below record the 15 November inspection and are kept as history. The other workflows still use the demonstration provider.
+
 ## Public routes exercised
 
 All four rows are **LOCALLY VERIFIED** through HTTP against the checkout’s WSGI application using an isolated, in-memory SQLite account database. The browser used the Vite API proxy for login, identity and refresh. The Playwright HTTP client exercised health and anonymous identity through the same proxy. This run did not use PostgreSQL or any existing user credentials.

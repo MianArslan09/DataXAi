@@ -2148,3 +2148,78 @@ M Arslan Ahmad accepted [Volume 5 SRS Draft 5](validation-engine-srs.md) and app
 The specification defines the work for Gates 5.2–5.6. The earlier Windows results cover the ETL prerequisites. The Validation Engine remains to be built and tested. Independent review of the Step C corrections and Linux CI remain outstanding.
 
 The next step is to agree on the integration branch and review the proposed commits. Keep the roadmap change separate. Each Git action requires the owner's approval. Gate 5.2 requires a separate instruction after integration.
+
+## 2026-12-12 — Volume 10a accepted: sales file submissions, processing and receipts
+
+**M Arslan Ahmad formally accepted Volume 10a on 2026-12-12** ("Approve; I accept 10a"). Status: IMPLEMENTED, TESTED, LOCALLY VERIFIED, POSTGRES VERIFIED and DOCKER VERIFIED for the scope recorded below. The agreed contract is [`api-10a-v1` Draft 2](backend-api-integration.md). The owner approved it on 2026-12-10, after review by the frontend integration thread, together with the R-B role rule. This entry supersedes the earlier statements that the frontend's business workflows use demo data and that live API coverage is limited to login, identity, refresh and health. Both statements now hold only for the workflows outside sales imports.
+
+### What Volume 10a added
+
+- **A new `submissions` app** with five endpoints: upload, list and detail of submissions, plus starting processing, its status and the sealed receipt. One new migration, `submissions.0001_initial`, adds the `Submission` and `Execution` models.
+- **Safe uploads.** A request carries exactly one CSV or XLSX file in the `file` field. It is streamed to a private folder outside the repository, with a SHA-256 fingerprint and a size limit. An XLSX file must pass zip safety checks (entry count, compression ratio, encryption, macros), and stored names are made safe. A retry with the same `Idempotency-Key` returns the same submission. Django startup checks E001–E007 refuse a missing or unsafe upload folder. `manage.py cleanup_submission_uploads` lists orphaned files and deletes them only with `--delete`.
+- **Roles follow R-B.** Only the Seller (`business_analyst`) uploads, only the Manager (`data_engineer`) starts processing, and the Admin reads everything but can do neither. A Seller sees only their own submissions. Records outside a reader's scope are reported as not found. This is a recorded exception for these two actions: `core.permissions` and the Admin superset rule are unchanged everywhere else.
+- **Processing in a Docker Celery worker.** Starting processing creates the ETL ingestion and the execution in one transaction and queues the job after the commit. The worker claims the job, sends a heartbeat every 30 seconds and checks first that `interpretation-v2` is activated, that the stored file is present and unchanged, and that an XLSX file still passes the safety checks. It then calls the accepted `bind_file_ingestion` and `complete_bound_ingestion` services with batch size 50,000 and the `pk-presentation` profile. A test pins that profile to the values in `scripts/run_presentation_ingestion.py`. Failures carry fixed codes and plain messages; raw exception text goes only to server logs.
+- **Recovery.** The beat embedded in the worker (`celery worker -B`, with a file scheduler in `/tmp`, so no beat tables) runs a sweep every 30 seconds. A running job whose heartbeat is older than 120 seconds becomes `INTERRUPTED`, or `SUCCEEDED` if its receipt is already sealed. A receipt sealed late turns a stopped job into `SUCCEEDED`. A job queued for more than 60 seconds is sent again. `manage.py run_submission_worker` remains as a Windows polling fallback.
+- **Status and receipt.** Progress is read from the ETL tables only. Staged rows and interpreted batches are separate facts. Totals and the `SAFE`/`UNRESOLVED` counts appear only once the receipt is sealed, and the receipt endpoint answers `409 receipt_not_ready` until then.
+- **Account endpoint.** `/api/auth/me/` now returns the business identity, and API timestamps use one UTC format.
+- **Docker.** The worker image is pinned to `python:3.12.10-slim` with `requirements/docker-constraints.txt`. Celery and kombu stay below 5.7 because redis-py is below 6. Snapshots and the activation record live in private volumes, and the upload folder is mounted read-only.
+- **Frontend (F2, by Codex).** In API mode the React app uses these endpoints. The Seller uploads and reopens their own submissions, the Manager starts processing and follows its status, the receipt counts appear only after sealing, and the Admin has read-only access. The client renews the access token, and Vite passes `/api` requests to Django.
+- **Not changed:** ETL code, ETL migrations and the accepted serializer, staging, interpretation and completion contracts.
+
+### Owner database steps
+
+| Step | Result |
+| --- | --- |
+| DB0 backup (2026-12-11) | A custom-format `pg_dump` of `dataxai` (70,592 bytes), kept outside the repository. On 2026-12-12 `pg_restore --list` read it: 176 entries, PostgreSQL 16.15. |
+| DB0 migrations (2026-12-12) | `etl` 0002–0004, then `submissions` 0001, applied from the Docker worker. `migrate --plan` then reported no planned operations. |
+| ACT activation (2026-12-12) | `interpretation-v2` was unused (0 attempts, 0 completion proofs). It was activated at 2026-12-12T06:35:11Z for `dataxai` on `db:5432`, from the Docker worker. The activation record was copied to the owner's backup folder outside the repository. |
+| Accounts (2026-12-12) | The owner created `seller_a` and `seller_b` (Seller), `manager` (Manager) and `admin` (Admin). Passwords were never shared. |
+
+### Evidence
+
+| Check | Result |
+| --- | --- |
+| Owner's Windows full suite, test settings (2026-12-12) | 2,194 passed, 43 allowed skips, 0 failed. The 3 PostgreSQL source-ingestion tests errored at setup because `TEST_SOURCE_DATABASE_URL` was unset; rerun with the CI value, all 3 passed. |
+| Focused suite: submissions, accounts, UTC field | 326 passed (owner). Claude reran it on the same code at the owner's request: 326 passed. |
+| Lint and migrations | `ruff`, `black` and `isort` clean (owner, 217 files). `makemigrations --check`: no changes (owner). |
+| Docker worker | Image rebuilt; both tasks registered; beat started; `celery inspect ping` answered; `manage.py check` showed only the existing static-folder warning. |
+| Linux CI, PR #25 | 3 of 3 checks passed (lint, test, Docker build). |
+| Frontend checks | Codex-reported: TypeScript 0 errors, Prettier clean, 70 Playwright tests passed in contract-preview mode. Claude reran the TypeScript check: 0 errors. GitHub showed 4 of 4 checks passing for PR #26 at `df46ba8`, before this documentation commit. |
+
+**Owner's API runs** (2026-12-12; Windows web process, Docker worker, Docker PostgreSQL). Each receipt was sealed, and its snapshot fingerprint equalled the upload's.
+
+| File | Source rows = staged rows | Batches | `UNRESOLVED` | `SAFE` | Time |
+| --- | --- | --- | --- | --- | --- |
+| `pk_presentation_v1.csv` | 73,432 | 2 (50,000 + 23,432) | 569 | 72,863 | about 2 minutes |
+| `pk_presentation_v1.xlsx` | 73,432 | 2 (sheet Year 2024: 24,100; sheet Year 2025: 49,332) | 569 | 72,863 | about 2.5 minutes |
+
+These match the 4.9 Gate 4 results exactly. Role checks through the API: Seller starting processing 403, Admin uploading 403, another Seller reading the submission 404, the owning Seller 200. An earlier unguarded attempt returned 404 for the Seller start because the shell variable holding the submission ID was empty. The guarded rerun is the recorded result.
+
+**Browser rehearsal** (2026-12-12; Vite in API mode, Django and the Docker worker). The owner typed each password; Claude drove the built-in browser and read the screens.
+
+- Seller (`seller_a`): the list showed only their own submissions. `pk_presentation_v1.csv` uploaded and registered under its original name, with no start button.
+- Manager: started processing and saw Queued, then Running, then Succeeded (sealed). Staged rows and interpreted batches were shown separately, and the receipt counts stayed hidden until sealing. The receipt showed 73,432 received, 73,432 staged, 72,863 `SAFE` and 569 `UNRESOLVED`, sealed at 07:45:52Z, within about 3 minutes of the start.
+- After a page reload and a fresh sign-in, the Seller reopened the same receipt.
+- Admin: saw all three submissions with a read-only notice, had no upload or start button, and was refused the upload page.
+- `seller_b`: saw no submissions, and opening `seller_a`'s submission by its address showed "Not found."
+- The browser console showed no errors apart from that expected 404.
+
+### Reviews
+
+The contract was reviewed by the frontend integration thread before the owner approved it on 2026-12-10. Claude self-reviewed each gate before handing it over. No independent code review of B1–B3 or F2 was run.
+
+### Limits that remain
+
+- The browser renewing the access token after 5 minutes has not been watched: NOT VERIFIED. The code exists, and every session in the rehearsal was shorter.
+- The live worker-stop and Redis-outage procedures have not been run. The sweep and broker-failure paths are covered by unit tests only.
+- Processing runs only in the Docker worker, because the activation record is tied to the database host `db`. If the `dataxai_etl_activation` volume is deleted after the first import, processing stops until the owner decides how to recover. The backup copy exists for that case.
+- One worker with concurrency 1 processes one file at a time; other jobs wait `QUEUED`.
+- The web process ran under Django's development server for the rehearsal. No production web deployment was verified, and the Compose `web` service was not started, because it runs migrations.
+- No account-management API exists (FR-02). Accounts are created from the Django shell.
+- `SAFE` means converted and date-interpreted; it is not validation. Volume 5 is not built. Repairs, quarantine, forecasts and customer spending in the frontend still use demo data.
+- The 4.5.3b limits on native Linux durability and parser-account isolation remain.
+- The rehearsal left three submissions (two CSV, one XLSX) and their staging records in the local database. They are harmless.
+
+### Git
+
+PR #25 merged the backend at `2525505` on 2026-12-12: code commit `5b9713f` and contract commit `92e6fbe`. Its Linux CI passed. The frontend code is commit `df46ba8` on `feat/frontend-api-integration`, renamed from `codex/frontend-api-integration`, in PR #26. This record is added to PR #26 after `main` is merged into that branch. Merging PR #26 is the owner's action. Every further Git action and every new gate still needs the owner's approval.

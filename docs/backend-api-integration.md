@@ -4,6 +4,7 @@ Author: M Arslan Ahmad
 Version: Draft 2, 2026-12-10. Approved by the owner after independent review by the frontend integration thread.
 Scope: Volume 10/10a backend API (`apps/submissions`) and its use by the Volume 11 frontend.
 Basis: live code at `main` `1c006e5`. Branch `feat/backend-api-integration`.
+Status: FORMALLY OWNER ACCEPTED on 2026-12-12. Backend merged through PR #25 (`2525505`); frontend and acceptance record in PR #26.
 
 | Gate | State |
 | --- | --- |
@@ -15,10 +16,13 @@ Basis: live code at `main` `1c006e5`. Branch `feat/backend-api-integration`.
 | B3 processing | IMPLEMENTED, TESTED, LOCALLY VERIFIED (SQLite, owner run 2026-12-12: 326 passed; full suite 2194 passed, 43 skipped, 3 source-database setup errors unrelated to B3; ruff, black, isort clean; no migration drift). Docker worker rebuilt: both tasks registered, beat started. Approved 2026-12-12. POSTGRES VERIFIED and DOCKER VERIFIED by the owner's API rehearsal 2026-12-12 (below) |
 | ACT activation | Done 2026-12-12 by the owner from the Docker worker: `interpretation-v2` unused (0 attempts, 0 proofs), activated at 2026-12-12T06:35:11Z for `dataxai` on `db:5432`; record copied to the owner's backup folder. Accounts `seller_a`, `seller_b` (Seller), `manager` (Manager), `admin` (Admin) created |
 | R1 backend (API) | Owner run 2026-12-12, Windows web + Docker worker + Docker PostgreSQL, via the API: `pk_presentation_v1.csv` and `.xlsx` each sealed with 73,432 source = staged rows, 2 batches (XLSX: one per sheet, 24,100 + 49,332), 72,863 SAFE, 569 UNRESOLVED, snapshot SHA-256 equal to the upload; snapshot from the read-only upload mount works. Permissions: Seller start 403, Admin upload 403, other Seller read 404, owner Seller read 200 |
-| F1, F2 frontend | Codex reports F2 IMPLEMENTED and TESTED in contract-preview mode (typecheck clean, Prettier clean, 70 Playwright passed); not live-verified |
+| F1, F2 frontend | Codex reports F2 IMPLEMENTED and TESTED in contract-preview mode (typecheck clean, Prettier clean, 70 Playwright passed). Live-verified in the R1 browser rehearsal below. Committed as `df46ba8` (PR #26) |
 | R1 with screens | Run 2026-12-12 in the browser (Vite live mode → Django → Docker worker); the owner typed passwords, Claude drove and read the screens. Seller uploaded `pk_presentation_v1.csv` with no start button; Manager started it and watched Queued → Running → Succeeded (SEALED), staged and interpreted counts shown separately, receipt counts hidden until sealing; sealed receipt 73,432 received, 73,432 staged, 72,863 SAFE, 569 UNRESOLVED. After a reload, Seller reopened the same receipt. Admin read everything, saw a read-only notice, had no upload or start button, and got Access denied on the upload page. `seller_b` saw 0 submissions and Not found for `seller_a`'s file. No console errors apart from that expected 404. Silent token renewal over 5 minutes NOT VERIFIED in the browser |
+| Linux CI | PR #25: 3 of 3 checks passed (lint, test, Docker build). PR #26: 4 of 4 checks passing at `df46ba8`, before the documentation commit |
+| Acceptance | FORMALLY OWNER ACCEPTED 2026-12-12 ("Approve; I accept 10a"); see [`PROJECT_STATE.md`](PROJECT_STATE.md#2026-12-12--volume-10a-accepted-sales-file-submissions-processing-and-receipts) |
+| Integration | PR #25 merged at `2525505` on 2026-12-12. PR #26 (frontend and records) open; merging it is the owner's action |
 
-The contract identifier `api-10a-v1` is kept for compatibility. Development folders and branches use descriptive names (`feat/backend-api-integration`, `codex/frontend-api-integration`).
+The contract identifier `api-10a-v1` is kept for compatibility. Development folders and branches use descriptive names (`feat/backend-api-integration`, and `feat/frontend-api-integration`, renamed from `codex/frontend-api-integration`).
 
 ## 0. Ground rules
 
