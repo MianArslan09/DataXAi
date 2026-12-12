@@ -32,11 +32,13 @@ The Manager queue starts before a decision on `DEMO-INV-042`. The Seller explana
 
 The Seller dashboard predictions are separate, dated example outputs. Changing the optional Groq response on the explanation screen exercises loading, available, unavailable, and failed states while keeping the template and recorded facts visible.
 
-## Django authentication mode
+## Django sales import mode
 
 Copy `.env.example` to `.env.local` in **frontend**. Set `VITE_DATA_MODE=api` and set `DJANGO_ORIGIN` to a running local Django server, then restart Vite. The development and preview servers proxy same-origin `/api` requests. A separately hosted production build needs an equivalent same-origin route to Django. Vite reads the data mode at build time.
 
-API mode accepts Django credentials, obtains a JWT pair, reads the authenticated identity, and renews the access token. The browser holds session material in memory. Reloading requires a new login. Current public routes supply identity and health. Missing management APIs and business assignments produce explicit restricted views. See the [integration inventory and gap register](docs/INTEGRATION.md).
+Use Django from the backend API integration branch with the owner's prepared application database and activated worker. Sign in as a Seller to upload a supported CSV or XLSX file using the `pk-presentation` profile. A Manager opens the submission and selects **Start processing**. Sellers can revisit their own submissions. Admin has read-only import access. The screen reads progress from the execution endpoint and the final counts from its sealed receipt.
+
+The browser keeps credentials in memory. After a page refresh, sign in again to reopen the same authorised submission. The `contract-preview` test build disables the Django proxy and uses intercepted responses. The [November integration inventory](docs/INTEGRATION.md) records the earlier authentication-only baseline.
 
 ## Verification and Chapter 4 figures
 
