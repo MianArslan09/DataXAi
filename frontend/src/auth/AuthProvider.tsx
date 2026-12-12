@@ -1,7 +1,18 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import type { AuthenticatedUser } from '../services/contracts'
-import { authService } from '../services/providers'
+import { authService, djangoAuth } from '../services/providers'
 import { dashboardPath } from './roleAdapter'
+import { navigation } from '../routes'
+
+function destination(user: AuthenticatedUser) {
+  const role = user.appRole
+  const hash = window.location.hash.slice(1)
+  const path = hash.split('?')[0]
+  const allowed = navigation[role].some(
+    (item) => path === '/' + role.toLowerCase() + '/' + item.slug,
+  )
+  return user.dataSource === 'api' && allowed ? hash : dashboardPath(role)
+}
 
 type Context = {
   user: AuthenticatedUser | null
@@ -13,6 +24,14 @@ const Auth = createContext<Context | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthenticatedUser | null>(null)
   const [message, setMessage] = useState('')
+  // Keep the protected hash on expiry so login can restore an authorised page.
+  useEffect(() => {
+    return djangoAuth?.subscribe((identity, reason = '') => {
+      setUser(identity)
+      setMessage(reason)
+    })
+  }, [])
+
   function end(reason = '') {
     authService.logout()
     setUser(null)
@@ -29,9 +48,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       renewing = true
       try {
         const renewed = await authService.renew()
-        if (active) setUser(renewed)
+        if (active && !djangoAuth) setUser(renewed)
       } catch (err) {
-        if (active) end(err instanceof Error ? err.message : 'Session expired. Sign in again.')
+        if (active && !djangoAuth) {
+          end(err instanceof Error ? err.message : 'Session expired. Sign in again.')
+        }
       }
     }
     const timer = window.setTimeout(check, Math.max(0, due - Date.now()) + 5)
@@ -45,7 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function login(name: string, pass: string) {
     setMessage('')
     const next = await authService.login(name, pass)
-    window.location.hash = dashboardPath(next.appRole)
+    window.location.hash = destination(next)
     setUser(next)
   }
   return (

@@ -5,9 +5,11 @@ import { resolve } from 'node:path'
 const live = process.env.LIVE_DJANGO === '1'
 function frontendServer(mode: 'demo' | 'api', port: number) {
   const vite = 'node node_modules/vite/bin/vite.js'
-  const output = 'node_modules/.cache/dataxai-' + mode
+  const preview = mode === 'api' && !live
+  const modeArgs = preview ? ' --mode contract-preview' : ''
+  const output = 'node_modules/.cache/dataxai-' + (preview ? 'contract-preview' : mode)
   return {
-    command: `${vite} build --outDir ${output} && ${vite} preview --outDir ${output} --host 127.0.0.1 --port ${port} --strictPort`,
+    command: `${vite} build${modeArgs} --outDir ${output} && ${vite} preview${modeArgs} --outDir ${output} --host 127.0.0.1 --port ${port} --strictPort`,
     url: `http://127.0.0.1:${port}/`,
     env: { VITE_DATA_MODE: mode, DJANGO_ORIGIN: 'http://127.0.0.1:8193' },
     timeout: 120000,

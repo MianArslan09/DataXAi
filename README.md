@@ -48,7 +48,7 @@ Requires a local PostgreSQL 16 and Redis 7 instance — see `.env.example` for t
 
 ## Tech Stack
 
-The integrated frontend uses React 19, TypeScript and Vite. Its demo provider drives eight Admin, Manager and Seller views. API mode connects JWT login, identity, refresh and health to Django. Frontend CI checks TypeScript and formatting, builds the production bundle, and runs Playwright regression and screenshot-evidence checks. See the [frontend README](https://github.com/MianArslan09/DataXAi/blob/beecd17edff377dfa19d113b772323e428d9fc26/frontend/README.md) and the [business API gap inventory](https://github.com/MianArslan09/DataXAi/blob/beecd17edff377dfa19d113b772323e428d9fc26/frontend/docs/INTEGRATION.md).
+The integrated frontend uses React 19, TypeScript and Vite. Its demo provider drives eight Admin, Manager and Seller views. API mode connects JWT login, identity, refresh and health to Django, and since Volume 10a also sales file uploads, Manager-started processing and sealed import receipts. Frontend CI checks TypeScript and formatting, builds the production bundle, and runs Playwright regression and screenshot-evidence checks. See the [frontend README](https://github.com/MianArslan09/DataXAi/blob/beecd17edff377dfa19d113b772323e428d9fc26/frontend/README.md) and the [business API gap inventory](https://github.com/MianArslan09/DataXAi/blob/beecd17edff377dfa19d113b772323e428d9fc26/frontend/docs/INTEGRATION.md).
 
 Backend stack and planned module dependencies:
 
@@ -75,7 +75,7 @@ dataxai/
 
 ## Status
 
-As of November 25, 2026, performance Gates 1–5, sequential ETL coordination and the React frontend are integrated through PRs #10, #12 and #13 respectively. On the backend feature branch, Volume 4.5.3b adds evidence-gated CSV/Excel completion. Owner-side Windows verification reconciled 1,067,371 UCI rows across 22 PostgreSQL batches and verified the sealed proof after recovery. Volume 4.5.3b was formally owner accepted on November 25, 2026, for the verified bound CSV/Excel scope with documented limitations; GitHub integration remains pending. Repairs, quarantine and predictive results shown in the frontend use demo data. See [project state](docs/PROJECT_STATE.md) for the evidence and [roadmap](docs/PROJECT_ROADMAP.md) for the remaining gates.
+As of December 12, 2026, Volume 4 (ETL) is closed and integrated through PR #23, and the validation hand-off, row keys and the Volume 5 specification through PR #24. Volume 10a, formally accepted on December 12, 2026, adds sales file uploads, Manager-started processing in a Docker Celery worker and sealed import receipts. The backend is integrated through PR #25 and the live frontend screens through PR #26. The owner's PostgreSQL runs sealed the demo CSV and XLSX at 73,432 rows each, with 72,863 `SAFE` and 569 `UNRESOLVED`. `SAFE` means converted and date-interpreted; the Volume 5 Validation Engine is not built yet. Repairs, quarantine and predictive results shown in the frontend still use demo data. See [project state](docs/PROJECT_STATE.md) for the evidence and [roadmap](docs/PROJECT_ROADMAP.md) for the remaining gates.
 
 ## License
 

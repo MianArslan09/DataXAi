@@ -15,6 +15,9 @@ import {
 } from 'lucide-react'
 import type { AppRole } from './auth/roleAdapter'
 
+const apiMode = import.meta.env.VITE_DATA_MODE === 'api'
+export const importContractPreview = apiMode && import.meta.env.MODE === 'contract-preview'
+
 const dashboard = { slug: 'dashboard', name: 'Dashboard', icon: LayoutDashboard }
 export const navigation = {
   Admin: [
@@ -23,6 +26,7 @@ export const navigation = {
     { slug: 'create-account', name: 'Create Account', icon: UserRoundPlus },
     { slug: 'assignments', name: 'Business Assignments', icon: Building2 },
     { slug: 'configuration', name: 'System Configuration', icon: SlidersHorizontal },
+    ...(apiMode ? [{ slug: 'submissions', name: 'Submissions', icon: Inbox }] : []),
   ],
   Manager: [
     dashboard,

@@ -348,3 +348,11 @@ Keep the engine in `apps/validation`. Use only contract C8 for ETL access. Follo
 ## 2026-12-10 — Volume 5 Gate 5.1 accepted
 
 The owner accepted [Draft 5](docs/validation-engine-srs.md) and approved Git integration planning. This [decision](docs/PROJECT_STATE.md#2026-12-10--volume-5-gate-51-accepted) supersedes the earlier request for review. Use plain English for commit messages and the pull request. Keep the owner's roadmap changes separate. Ask for approval before each Git action and before starting Gate 5.2.
+
+## 2026-12-12 — Volume 10a accepted
+
+The owner formally accepted Volume 10a on 2026-12-12: sales file submissions, Manager-started processing in the Docker worker and sealed receipts under contract [`api-10a-v1`](docs/backend-api-integration.md), with the live frontend screens. The [dated record](docs/PROJECT_STATE.md#2026-12-12--volume-10a-accepted-sales-file-submissions-processing-and-receipts) holds the evidence and limits. It supersedes the earlier statements that live API coverage is limited to login, identity, refresh and health, and that the frontend's business workflows use demo data; both now hold only outside sales imports. PR #25 merged the backend at `2525505`. The frontend and this record are in PR #26.
+
+Keep the R-B rule. Only the Seller (`business_analyst`) uploads, only the Manager (`data_engineer`) starts processing, and the Admin reads everything. Sellers see only their own submissions. It is a recorded exception; `core.permissions` keeps the Admin superset elsewhere. Run processing only in the Docker worker. Never start the Compose `web` service, which runs migrations, and always pass `-p dataxai`. Never delete the `dataxai_etl_activation` volume or use `down -v` or prune. Do not change the accepted ETL services, `interpretation-v2` or the `pk-presentation` profile from this app; a new profile or version needs its own gate.
+
+Open items are the browser token renewal after 5 minutes, live worker-stop and Redis-outage runs, and an account-management API. Each Git action and each new gate still needs the owner's approval.
