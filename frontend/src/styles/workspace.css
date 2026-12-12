@@ -603,6 +603,11 @@
   grid-template-columns: minmax(222px, 0.36fr) minmax(0, 1fr);
   gap: 16px;
 }
+.import-detail dd,
+.import-detail details p {
+  overflow-wrap: anywhere;
+}
+
 .local-review-history {
   padding-top: 10px;
   border-top: 1px solid var(--border);

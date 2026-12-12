@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Building2, ChevronRight, Database, LogOut, Menu, PanelLeft, X } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
-import { navigation, href } from '../routes'
+import { importContractPreview, navigation, href } from '../routes'
 import { Brand, DemoLabel } from './ui'
 export function Shell({ slug, children }: { slug: string; children: ReactNode }) {
   const { user, logout } = useAuth()
@@ -62,7 +62,11 @@ export function Shell({ slug, children }: { slug: string; children: ReactNode })
         <div className="side-bottom">
           <div className="side-mode">
             <i />
-            {user.dataSource === 'demo' ? 'Local demonstration' : 'Django connection'}
+            {user.dataSource === 'demo'
+              ? 'Local demonstration'
+              : importContractPreview
+                ? 'Contract preview'
+                : 'Django connection'}
           </div>
           <button onClick={logout}>
             <LogOut size={17} />
@@ -94,7 +98,7 @@ export function Shell({ slug, children }: { slug: string; children: ReactNode })
             ) : (
               <span className="demo-label">
                 <Database size={13} />
-                Django API
+                {importContractPreview ? 'Contract fixtures' : 'Django API'}
               </span>
             )}
             <div className="business">

@@ -26,13 +26,26 @@ test('real Django health, token, identity and refresh through the React API adap
     const me = page.waitForResponse((r) => r.url().endsWith('/api/auth/me/'))
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     expect((await pair).status()).toBe(200)
-    expect((await me).status()).toBe(200)
+    const identityResponse = await me
+    expect(identityResponse.status()).toBe(200)
+    const identity = await identityResponse.json()
     await expect(page).toHaveURL(new RegExp('/' + app.toLowerCase() + '/dashboard$'))
-    await expect(
-      page.getByRole('heading', {
-        name: app === 'Admin' ? 'Integration pending' : 'Business context unavailable',
-      }),
-    ).toBeVisible()
+    if (identity.business) {
+      await expect(page.getByRole('heading', { name: 'Sales import workspace' })).toBeVisible()
+      await expect(
+        page.getByRole('link', {
+          name: app === 'Seller' ? 'My submissions' : 'Open submissions',
+          exact: true,
+        }),
+      ).toBeVisible()
+    } else {
+      // The historical auth-only fixture can still run from a checkout predating B1.
+      await expect(
+        page.getByRole('heading', {
+          name: app === 'Admin' ? 'Integration pending' : 'Business context unavailable',
+        }),
+      ).toBeVisible()
+    }
     await expect(page.getByText('Demonstration Data')).toHaveCount(0)
     await expect(page.getByText('Lahore Homewares')).toHaveCount(0)
     if (app === 'Seller') {
