@@ -1,5 +1,32 @@
 # Django API inventory and integration gaps
 
+## Single-business presentation scope
+
+**15 December 2026.** One DataXAi installation serves one configured business. Several Sellers and Managers can use it. Django supplies the same business ID and name to all roles through `GET /api/auth/me/`. The React app displays this identity without a business picker. The [accepted API contract](../../docs/backend-api-integration.md) remains unchanged.
+
+| Role | Current live import access |
+| --- | --- |
+| Admin | Inspect submissions, executions and sealed receipts across the business. Import actions are read-only. |
+| Manager | Inspect all imports and start processing for a submission. |
+| Seller | Upload sales files and view only their own submissions, executions and receipts. |
+
+The historical prototype includes fictional businesses and reassignment examples for interface research. Those controls and the archived figures do not demonstrate live multi-business support. The November gap register below is historical.
+
+### Two-day integration priorities
+
+The following work is proposed. The current Django API supports sign-in and imports. React account management still requires an approved backend contract.
+
+1. **Day 1 — User directory and account creation.** Agree the Admin-only API for paginated search, role filters, active status and account creation. Reuse Django users and the existing role identifiers. Keep the business name read-only. Omit business selection, registration and reassignment from requests and forms. Replace the prototype's shared password with Django password validation. Reuse the existing Users and Create Account layouts after the contract is available.
+2. **Day 2 — Account controls and rehearsal.** Prioritise activation and deactivation, protection against losing the last active Admin, and dashboard counts from the directory. Retain the live import summary. Connect system settings only where a real settings API exists. Verify that Admin can create a Seller and Manager, that both can sign in, and that an inactive user cannot access protected operations. Check the Seller upload, Manager start and sealed receipt after re-login. A second Seller must be unable to read the first Seller's receipt by reference.
+
+Use the existing application database. This scope requires no business table, membership API, reassignment workflow or changes to historical import ownership. Machine learning work remains deferred.
+
+### Suggested thesis text for Future Enhancements
+
+The current implementation supports multiple users within a single business. Each Seller can access their own sales imports, while Managers oversee processing and the Admin monitors imports across the business. A future release could support several independent businesses in one deployment. This would require persistent business ownership of records, server-side access checks for each business and tests showing that staff changes preserve historical ownership and prevent access to another business's data.
+
+## Historical integration inventory
+
 Inspected on 15 November 2026 at local HEAD `75ef08d` on `feat/etl-4.5.3b-completion-proof`. The root URL configuration mounts Django Admin, `core.urls` and `accounts.urls`. The existing Django templates/static directories and Python CI belong to the backend. React has its own entry point and build under `frontend/`. [Root URL configuration](../../config/urls.py) · [CI workflow](../../.github/workflows/ci.yml)
 
 ## Update — 12 December 2026 (Volume 10a)

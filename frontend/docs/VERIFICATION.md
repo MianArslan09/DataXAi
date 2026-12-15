@@ -109,3 +109,31 @@ owner's explicit confirmation.
 
 See docs/STAGE_1_BASELINE.md for the detailed baseline,
 historical screenshot hashes and verification evidence.
+
+## 15 December 2026 — Sales import screens and single-business scope
+
+**IMPLEMENTED, TESTED, LOCALLY VERIFIED** for the frontend in demo and API contract-preview modes. The post-polish live Django rehearsal and owner acceptance remain **NOT VERIFIED**. This entry covers work based on `819c783` on `feat/frontend-api-integration`. The earlier entries above describe their original dates.
+
+### What changed
+
+- The dashboards show recent submissions and link role-specific totals to filtered lists. A Seller sees their own uploads. A Manager can start processing and find jobs needing attention. Admin has read-only access to imports from all Sellers in this business. An unavailable total is distinct from zero.
+- A Seller can choose or drop one supported CSV or XLSX file. The status screen distinguishes staging from interpretation, shows the execution timeline and keeps batch details available. PKT timestamps, grouped numbers and short references with full-value copying improve readability.
+- The receipt shows rows received, rows staged, SAFE and UNRESOLVED only after the execution and sealed receipt agree. The first two counts are processing milestones. SAFE and UNRESOLVED divide the interpreted rows. SAFE does not imply downstream validation.
+- API mode uses one business from Django for multiple accounts. It excludes Business Assignments from navigation and rejects an old assignments route. The historical demo retains fictional assignments. Users, Create Account and System Configuration still await management APIs. See the [integration plan](INTEGRATION.md#single-business-presentation-scope) for the separate future multi-business design.
+
+### Verification evidence
+
+| Check | Recorded result from 15 December |
+| --- | --- |
+| `npm.cmd run build` | Passed TypeScript (`tsc --noEmit`) and the Vite production build. |
+| `npm.cmd run format:check` | Passed. |
+| `npm.cmd test` | 76 passed after the interface changes. The final run passed 77 of 77 in 1.2 minutes after adding the assignment-route regression. These are successive runs of the same suite. |
+| Layout review | Desktop and phone views used intercepted API responses. Checks included a 1440 × 900 receipt timeline and mobile receipt counts. |
+
+The browser suite ran with `LIVE_DJANGO`, `CAPTURE_FIGURES` and `CAPTURE_COVERAGE_FIGURES` unset. The live authentication test was updated for the dashboard heading and excluded from this run. No new thesis captures were generated. The [12 December rehearsal](../../docs/PROJECT_STATE.md#2026-12-12--volume-10a-accepted-sales-file-submissions-processing-and-receipts) is separate historical evidence.
+
+### Owner rehearsal before presentation
+
+1. Open the same business as Admin, Manager and Seller. Verify Admin can only inspect imports, only the Seller can upload, and only the Manager can start processing.
+2. Follow a known submission through processing. Compare all four counts and the full receipt digest with the sealed backend receipt for that execution. Refresh, sign in again and reopen the same receipt.
+3. Check that a different Seller cannot read that receipt by reference. Record the result and any discrepancies before accepting the change. Keep passwords and authentication tokens out of the record.
