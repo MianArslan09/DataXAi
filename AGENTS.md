@@ -356,3 +356,9 @@ The owner formally accepted Volume 10a on 2026-12-12: sales file submissions, Ma
 Keep the R-B rule. Only the Seller (`business_analyst`) uploads, only the Manager (`data_engineer`) starts processing, and the Admin reads everything. Sellers see only their own submissions. It is a recorded exception; `core.permissions` keeps the Admin superset elsewhere. Run processing only in the Docker worker. Never start the Compose `web` service, which runs migrations, and always pass `-p dataxai`. Never delete the `dataxai_etl_activation` volume or use `down -v` or prune. Do not change the accepted ETL services, `interpretation-v2` or the `pk-presentation` profile from this app; a new profile or version needs its own gate.
 
 Open items are the browser token renewal after 5 minutes, live worker-stop and Redis-outage runs, and an account-management API. Each Git action and each new gate still needs the owner's approval.
+
+## 2026-12-15 — Sales import interface and single-business scope
+
+[PR #26](https://github.com/MianArslan09/DataXAi/pull/26) merged the accepted Volume 10a frontend at `756f766`. [PR #27](https://github.com/MianArslan09/DataXAi/pull/27) updates the dashboards, processing timeline and sealed receipt. See the [15 December checkpoint](docs/PROJECT_STATE.md#2026-12-15--sales-import-interface-and-single-business-scope) for the test evidence and pending live review.
+
+Keep API mode scoped to one configured business with multiple users. Preserve the Volume 10a upload, processing and read permissions. Business Assignments belongs to the historical demo only. The next proposed integration is Admin account management within this business. It needs separate approval. Multi-business support remains deferred.

@@ -20,7 +20,7 @@ Status: FORMALLY OWNER ACCEPTED on 2026-12-12. Backend merged through PR #25 (`2
 | R1 with screens | Run 2026-12-12 in the browser (Vite live mode → Django → Docker worker); the owner typed passwords, Claude drove and read the screens. Seller uploaded `pk_presentation_v1.csv` with no start button; Manager started it and watched Queued → Running → Succeeded (SEALED), staged and interpreted counts shown separately, receipt counts hidden until sealing; sealed receipt 73,432 received, 73,432 staged, 72,863 SAFE, 569 UNRESOLVED. After a reload, Seller reopened the same receipt. Admin read everything, saw a read-only notice, had no upload or start button, and got Access denied on the upload page. `seller_b` saw 0 submissions and Not found for `seller_a`'s file. No console errors apart from that expected 404. Silent token renewal over 5 minutes NOT VERIFIED in the browser |
 | Linux CI | PR #25: 3 of 3 checks passed (lint, test, Docker build). PR #26: 4 of 4 checks passing at `df46ba8`, before the documentation commit |
 | Acceptance | FORMALLY OWNER ACCEPTED 2026-12-12 ("Approve; I accept 10a"); see [`PROJECT_STATE.md`](PROJECT_STATE.md#2026-12-12--volume-10a-accepted-sales-file-submissions-processing-and-receipts) |
-| Integration | PR #25 merged at `2525505` on 2026-12-12. PR #26 (frontend and records) open; merging it is the owner's action |
+| Integration | PR #25 merged the backend at `2525505`. [PR #26](https://github.com/MianArslan09/DataXAi/pull/26) merged the frontend and records at `756f766` on 2026-12-12. |
 
 The contract identifier `api-10a-v1` is kept for compatibility. Development folders and branches use descriptive names (`feat/backend-api-integration`, and `feat/frontend-api-integration`, renamed from `codex/frontend-api-integration`).
 
@@ -304,3 +304,13 @@ Envelope `{"error": {"code", "message"}}` from the existing handler; `submission
 | B3 | E1–E3, worker, preflight, heartbeat, sweep, effective state, progress |
 | F1 / F2 | Frontend adapter, then live wiring (frontend thread only) |
 | R1 | Owner rehearsal with the demo CSV and XLSX |
+
+## Frontend integration note — 15 December 2026
+
+[PR #27](https://github.com/MianArslan09/DataXAi/pull/27) uses the existing `api-10a-v1` contract. This note describes the client only. Endpoint shapes, permissions and acceptance criteria are unchanged.
+
+- **A3 and S2.** The interface displays the single configured business from the identity response. Dashboard totals use the list response's `count` for the signed-in role and requested state, independent of the number of rows on the current page.
+- **E2.** The timeline displays execution progress. Rows staged and batches interpreted have different units. React displays timestamps in Pakistan Standard Time while the API continues to return UTC.
+- **E3.** Before displaying the four final counts, [the client](../frontend/src/services/submissions.ts) checks for a successful execution with a receipt, a seal timestamp and digest, and matching submission, execution and ingestion IDs. The receipt reference is the full digest. Shortening it on screen leaves the copied value intact.
+
+See the [15 December checkpoint](PROJECT_STATE.md#2026-12-15--sales-import-interface-and-single-business-scope) for the evidence and pending live checks.
