@@ -2148,3 +2148,189 @@ M Arslan Ahmad accepted [Volume 5 SRS Draft 5](validation-engine-srs.md) and app
 The specification defines the work for Gates 5.2–5.6. The earlier Windows results cover the ETL prerequisites. The Validation Engine remains to be built and tested. Independent review of the Step C corrections and Linux CI remain outstanding.
 
 The next step is to agree on the integration branch and review the proposed commits. Keep the roadmap change separate. Each Git action requires the owner's approval. Gate 5.2 requires a separate instruction after integration.
+
+## 2026-12-12 — PR #24 merged and Volume 5 Gate 5.2 authorized
+
+This record supersedes the Git and CI status in the two 2026-12-10 checkpoints. Those records were written before the merge.
+
+### Integration
+
+- PR #24 merged branch `feat/etl-4.9-gate3-handoff` (head `c31ccfe`, five commits, 11 files) into `main` on 2026-12-10 as merge commit `c65c3bb`. The merged tree equals `c31ccfe`.
+- GitHub Actions run 48508157590 (CI #63) on `c31ccfe` reported **Success**: `lint` 24 s, `test` 4 min 33 s and `docker-build` 2 min 7 s. Its only annotations were three Node.js 20 deprecation warnings. Claude read the public run summary on 2026-12-12. The per-test totals in the log need a GitHub sign-in and were not read, so Linux test counts are not recorded here.
+- Gate 3, the `row-key-v1` prerequisite and SRS Draft 5 are therefore integrated on `main`, with Linux CI passing. Independent review of the Step C corrections (A9) remains DEFERRED to the complete Volume 5 review.
+
+### Next gate
+
+On 2026-12-12 the owner authorized Gate 5.2 and made Claude responsible for Volume 5, with Codex assisting under a written work split. The owner's words:
+
+> from know the volume 5 is your responsiablity if you want to attached codex with your to increase the implementation speed make a short contract with it and assiged its work and start implementing parallelly
+
+Work proceeds on branch `feat/volume-5-validation-engine` from `c65c3bb`, in the worktree `D:\dataxai-volume-5-validation-engine`. Gate 5.2 covers the validation records, a reversible migration, the registries, input pinning, refusals before a run, claim and lease handling, failure codes and reuse (SRS §16). Row checks start at Gate 5.3, which needs separate authorization. Each Git action still requires the owner's approval.
+
+### Codex review CX-1 of the row-key Step C corrections, 2026-12-12
+
+Codex's report (`_local_archives/codex-reports/cx1-row-key-a9-review.md`, outside the repository) found no blocking defect. Claude reproduced both findings on 2026-12-12 with the installed pandas 2.3.3.
+
+- **Important, caller side:** a caller's loop variable can keep one key from a released chunk alive. With a cap of two, three keys were live. `row_keys.py` itself releases correctly. SRS N3 and T19 already require that caller-held keys count toward the 50,000 cap. Gate 5.3 must therefore consume each chunk inside a short-lived helper, close the iterator in a `finally` block and measure the caller. No ETL change is proposed.
+- **Minor, extra warning:** Python reads `1_7` as 17, but pandas keeps it as text. A text batch can therefore produce a stock-code reading notice beside an unrelated numeric batch. The real CSV reader gave `ReadingNotice(stock_code, text (0,), number (1,))` with no link. The warning creates no link, hold or fault. Claude recommends keeping `row-key-v1` unchanged, recording this as a known false alarm and describing notices in reports as potential field-level risks. Narrowing the warning would be a separately authorized ETL change.
+- **A9:** Codex contributed to the Step C corrections, so its review does not count as the independent assessment.
+- **Independent A9 review by Claude, 2026-12-12:** Claude wrote the module handed over on 4 December but not the Step C corrections. Claude rebuilt the 4 December version from its session record and confirmed the rebuild is faithful: the three cases in the owner's before-fix log fail on it the same way. Claude then reviewed the 114-line diff and probed the merged code with the real CSV reader on pandas 2.3.3. All five corrections are correct, with no blocking defect. They only add warnings, never links. The 19 missing markers equal pandas 2.3.3's defaults. The report is `_local_archives/claude-reports/a9-row-key-step-c-independent-review.md`, outside the repository. A9 now has two reviews, one of them independent of the corrections.
+- **Owner decision, 2026-12-12:** "Yes, close A9". A9 is CLOSED. `row-key-v1` has no open review item, and its accepted limitations are recorded in proposal §13.8.
+
+### Gate 5.2 verification on Windows, 2026-12-12
+
+- **Claude's quick checks** on the final code: 57 SQLite cases in `test_registries.py` and `test_runs.py` passed. Ruff, Black and isort were clean. `makemigrations --check` reported no changes. On a temporary SQLite database, `validation 0001` was applied, reversed and reapplied.
+- **Owner's full suite** (JUnit report `dataxai-gate52-junit.xml` in Downloads, started 14:26, 691.79 s) ran 2,101 cases: **2,055 passed, 43 skipped, zero failures and 3 errors**. All 61 Gate 5.2 cases passed: 17 registry, 40 lifecycle and 4 PostgreSQL. The 4 PostgreSQL cases cover refusals on real sealed imports, reuse with no ETL writes, two simultaneous identical requests and lease takeover with a fenced late writer. The 23 hand-off cases also passed. The skip checker returned FAIL only because of the 3 errors.
+- **The 3 errors** were the PostgreSQL source-ingestion cases in `test_ingestion_sources_postgres.py`. They stopped during setup because `TEST_SOURCE_DATABASE_URL` was not set in that session, so they never ran. The owner then reran that module with the CI target set: **3 passed in 10.82 s**. Together the two runs cover every case: 2,058 passed and 43 allowed skips. The single checker run that would cover both is NOT recorded.
+- Gate 5.2 is IMPLEMENTED, TESTED, LOCALLY VERIFIED and POSTGRES VERIFIED for this scope, with the changes uncommitted on `feat/volume-5-validation-engine`. Codex's independent review (CX-3) and formal owner acceptance are pending.
+- Implementation choices for owner review: a request for a missing ingestion is refused with `INGESTION_NOT_COMPLETE`, because the SRS defines no separate code; a non-product list is named as (profile name, integer version); lifecycle calls must run in autocommit mode; `complete_run` is the generic finalizer, and Gate 5.3 adds the §4.2 reconciliation before it; the model field is `check_code`, because `check` clashes with Django's `Model.check()`; the placeholder `apps/validation/tests.py` was replaced by a `tests` package.
+
+## 2026-12-14 — Volume 5 Gate 5.2 accepted
+
+M Arslan Ahmad formally accepted the Validation Engine foundations on 2026-12-14. The decision covers the corrected Gate 5.2 code and its Windows verification. The owner requested a [Gate 5.3 implementation plan](validation-gate-5.3-plan.md). Implementation of that gate still requires separate authorization.
+
+> I formally accept Gate 5.2. Proceed with the acceptance documentation and prepare the Gate 5.3 implementation plan with maximum reasoning and logical thinking.
+
+**IMPLEMENTED · TESTED · LOCALLY VERIFIED · POSTGRES VERIFIED** for the scope below. This checkpoint supersedes the pending Gate 5.2 acceptance and split verification in the 2026-12-12 record. The owner reassigned leadership for the remaining work on 2026-12-13. The testing, Git and milestone approval rules remain in force.
+
+### Accepted foundations
+
+- [Models](../apps/validation/models.py) and [migrations](../apps/validation/migrations/) `0001_initial` and `0002_validation_integrity` provide `ValidationRun`, `RowCheckResult`, `FieldFinding`, `RowPolicyStatus` and `DatasetCheckResult`. The database enforces one active or complete run per import and input digest, and one first occurrence per run and duplicate key.
+- [Registries](../apps/validation/registries.py) pin the source profile, rules, permitted non-product list and thresholds. [Run services](../apps/validation/runs.py) resolve the import, proof, contract, transformation, evidence schema and key version. They refuse invalid requests before writing, reuse identical completed runs, and fence writes with a claim and a renewable ten-minute lease.
+- The seven CX-3 corrections are included. An observer gets only the outcome and run ID. A finding must match its flagged parent, including on bulk writes. Manual transaction mode is rejected. [Integrity checks](../apps/validation/integrity.py) protect stored positions, duplicate links and marks, dataset record shapes and summary contents together with the database constraints. Internal failures record the exception class. Only active-run uniqueness conflicts are retried. New list grants preserve older explicit selections.
+- The accepted finalizer currently admits `rows` and optional `classified` counts. Gate 5.3 must extend the allowed structure, preserve privacy and reconcile row totals under the claim lock. These foundations alone do not evaluate sales, establish dataset quality, authorize publication or complete Volume 5.
+
+### Owner evidence on 2026-12-14
+
+The owner ran both commands locally. The TXT files remain in Downloads. No logs, credentials, datasets or JUnit files are included here.
+
+| Evidence | Recorded result |
+| --- | --- |
+| `dataxai-gate52-cx3-20261214-214643-128589.txt` | All six steps exited 0. Ruff, Black and isort exited 0. Black reported 16 unchanged files and isort skipped one file. Django detected no validation migration drift. In-memory SQLite applied `0001` and `0002`, reversed `0002` and reapplied it. |
+| Focused tests in that log | 85 passed in 13.36 s and 6 disposable PostgreSQL cases passed in 11.89 s. All 91 passed, with zero test skips. PostgreSQL coverage included simultaneous requests, a late worker after takeover, bulk finding integrity and reversal and reapplication of `0002`. |
+| `dataxai-gate52-full-20261214-215228-379269.txt` | Both PostgreSQL servers passed preflight. In one Windows run, pytest collected 2,131 cases. **2,088 passed, 43 allowed skips, 0 failures, 0 errors, 1 warning in 685.01 s.** Preflight, pytest and the Windows skip checker each exited 0. The checker reported `RESULT: PASS`. |
+| Coverage within the full run | All 91 validation cases passed again (17 registry, 47 lifecycle, 21 integrity, 6 PostgreSQL). These are included in 2,088. All 23 hand-off cases, 100 row-key cases and the three previously interrupted PostgreSQL source-ingestion cases passed. The 43 approved skips cover 40 serialization cases, two staging-reader cases and one POSIX-only case. |
+
+The focused Django check reported `staticfiles.W004` for the missing top-level `static` directory. The wider suite reported a pytest `record_property` warning for xUnit2 metadata in `test_ingestion_sources_postgres.py`. The affected test passed. The two warnings come from separate runs. No test or migration was rerun for this documentation update.
+
+### Next decision
+
+Review the [Gate 5.3 plan](validation-gate-5.3-plan.md) against [SRS Draft 5](validation-engine-srs.md#16-gates). The owner controls when implementation begins. Gate 5.2 Git integration and Linux CI are **NOT VERIFIED** here. PR #24 and its CI cover the prerequisites only. Each Git action requires separate approval. Keep the roadmap change separate.
+
+## 2026-12-14 — Volume 5 Gate 5.3 implementation
+
+The owner authorized all five steps together, requested one combined test run on the owner's machine and explicitly kept the [Gate 5.3 plan](validation-gate-5.3-plan.md) open. Gate 5.2 remains the last formally accepted gate.
+
+**IMPLEMENTED** in `apps/validation`. The row stage reconciles the sealed ETL ledger, assesses each applicable rule, records all holds and exclusions, and links possible repeats to the earliest staged sale. It retains both sales. The existing run lock protects chunk writes and reconciliation. No new migration, package or ETL change accompanies this work.
+
+**NOT VERIFIED** for this implementation. No checks were run during authoring. The owner will supply the combined Windows log, including PostgreSQL results, the T19 measurement, migration drift, full regression and allowed skips. Review the log and obtain independent review before recommending acceptance. The Gate 5.2 results above apply only to that earlier code.
+
+**DEFERRED** to later approvals. The internal row stage returns a private continuation and leaves the run running. Only disposable test fixtures exercise row-only completion. Production completion requires the dataset checks planned for Gate 5.4. D7, demo and UCI verification, the full report and Git integration remain separate.
+
+## 2026-12-15 — Volume 5 Gate 5.3 accepted
+
+M Arslan Ahmad, sole author and owner, formally accepted [all five row-validation steps](validation-gate-5.3-plan.md) on 2026-12-15. DataXAi can now explain which sales need attention, which checks could not run and which sales qualify for each use. Possible repeats keep both sales. Dataset quality and warehouse readiness remain separate decisions.
+
+**IMPLEMENTED · TESTED · LOCALLY VERIFIED · POSTGRES VERIFIED** for the corrected Gate 5.3 scope. This decision supersedes the open Gate 5.3 checkpoint of 2026-12-14. The owner reaffirmed the existing lead developer assignment for the rest of Volume 5 and accepted this gate on the basis of the lead developer's self-review and the owner's local verification. No independent reviewer participated in this Gate 5.3 review. The owner ran the tests. No tests were rerun for this acceptance record.
+
+### Review of the five steps
+
+| Step | What the review and owner evidence established |
+| --- | --- |
+| 5.3.1 · [ETL hand-off](../apps/validation/handoff.py) | The reader reconciles the sealed attempt by position for both supported evidence schemas. In E6 the impossible date and the readable negative price produce separate findings. The PostgreSQL cases covered unchanged ETL records and fingerprints and preservation of tagged source values. |
+| 5.3.2 · [Row checks](../apps/validation/row_checks.py) | R01–R06 distinguish missing and unreadable inputs, retain independent findings and identify the fields blocking a check. X01 and X02 classify sales. H01 holds an unknown timezone without adding a fault. The sign check uses ETL's cancellation marker. |
+| 5.3.3 · [Policy](../apps/validation/policy.py) | The six-sale case counted three affected sales and three held sales. The passes, held and excluded counts were 3/3/0 for publication, 2/3/1 for product demand and 1/3/2 for customer value. R05 passed four of five assessed sales. A zero denominator gives a null rate. |
+| 5.3.4 · [Duplicates](../apps/validation/duplicates.py) and [writes](../apps/validation/writer.py) | R07 links each candidate to the first matching staged sale within the run. Tests covered confirmed and uncertain pairs, both notice lists, chunk rollback and key release. Confirmation applies to staged forms under the [Excel precision qualification](etl-row-key-proposal.md#136-owner-decisions). |
+| 5.3.5 · [Row stage](../apps/validation/row_stage.py) and [reconciliation](../apps/validation/reconciliation.py) | Tests exercised empty CSV and Excel imports, invisible partial rows, failure location and privacy, retry, takeover, rejection of late writes, stored totals and reuse without writes. The same pinned inputs produced the same summary digest after recovery. |
+
+### Correction and owner verification
+
+Both Windows logs remain in Downloads. The first run documents the defect. Only the second run supports acceptance of the correction.
+
+- On 2026-12-14, `dataxai-gate53-full-20261214-223749-449541.txt` recorded 2,150 passes, 17 failures and 43 allowed skips. All 17 failures reached the same completion restriction during temporary Django settings overrides. They included three Gate 5.2 lifecycle cases.
+- [The completion check](../apps/validation/runs.py) now requires the exact disposable connection bound by the [test fixture](../apps/validation/tests/conftest.py) in the current execution context. The fixture clears that permission on exit. A settings name alone cannot authorize completion. The corrected full run passed every previously failing test by name, including the three lifecycle regressions.
+- The owner started `dataxai-gate53-correction-20261214-234253-430266.txt` on 2026-12-14 at 23:42:53 and finished on 2026-12-15 at 00:00:53 local time.
+
+| Corrected run | Evidence |
+| --- | --- |
+| Preflight and quality | Both PostgreSQL servers passed preflight. Ruff, Black, isort, Django system checks and migration drift checks exited 0. No migration changes were detected. The PostgreSQL reversal and reapplication test passed. |
+| Focused validation | 173 passed in 50.06 s. The large T19 case was deliberately deselected here and ran in full below. |
+| Full Windows regression | 2,214 collected, **2,171 passed, 43 allowed skips, 0 failures, 0 errors and 1 pytest warning** in 999.73 s. All 174 validation cases passed, including 25 PostgreSQL cases. The 23 ETL hand-off and 100 row-key cases also passed. These counts are included in the full total. |
+| [T19](../apps/validation/tests/test_writer_postgres.py) | 130,000 sales at source batch size 120,000. Key chunks held 50,000, 50,000, 20,000 and 10,000 keys. Peak live keys reached 50,000 across the iterator and caller. Four first-occurrence queries ran. All sales remained, with 129,995 first occurrences and five confirmed candidates linked to four distinct first rows. |
+| Skip checker | All 43 skips matched the prior Windows allow list. The skip checker and overall command exited 0. |
+
+### Scope and remaining risks
+
+The review found no blocking issue in the accepted scope. Django reported the missing static directory (`staticfiles.W004`). Pytest warned about `record_property` with xUnit2 in a passing ETL source test. Both warnings remain non-blocking.
+
+Production row processing returns a private continuation. Only disposable fixtures can exercise row-only completion. Gate 5.4 remains **DEFERRED** pending separate authorization, starting with D7. Its dataset checks must precede production completion. The T19 key count does not measure process memory. End-to-end demo comparisons, fresh UCI verification and memory and timing measurements remain for Gate 5.5. Gate 5.6 and Volume 5 acceptance remain separate. Git integration and Linux CI for this gate are **NOT VERIFIED**.
+
+## 2026-12-16 — Volume 5 correction C1 and Gate 5.4 accepted
+
+M Arslan Ahmad, sole author and owner, formally accepted correction C1 and [Gate 5.4](validation-gate-5.4-plan.md) on 2026-12-16, after an independent review. DataXAi can now finish a validation run. It checks the dataset as a whole, saves one complete result and writes a report a person can read. Dataset warnings never hold or remove sales. Repair, quarantine and warehouse publication belong to later volumes.
+
+**IMPLEMENTED · TESTED · LOCALLY VERIFIED · POSTGRES VERIFIED** for C1 and Gate 5.4, on Windows in the D7 environment.
+
+This record supersedes two earlier statements, of 2026-12-14 and 2026-12-15:
+
+- that production completion is deferred;
+- that only disposable test fixtures complete runs.
+
+The row-only test switch has been removed, and every completion now runs the dataset checks.
+
+**NOT VERIFIED**: Linux CI, the main working environment, and the UCI and demo runs. No tests were rerun for this record.
+
+### What was accepted
+
+| Item | What it does |
+| --- | --- |
+| C1 · [X01](../apps/validation/row_checks.py) | Matches the converted, trimmed stock code, so a code is classified the same way whether the file stored it as a number or as text. It is introduced as `rules-v1.1`, the default. `rules-v1` keeps its original digest for historical runs and is refused for new runs with `UNKNOWN_VERSION`. |
+| 5.4 · [Dataset checks](../apps/validation/dataset.py) | **DS01** compares the row, batch, SAFE and unresolved counts with the sealed receipt; a mismatch fails the run with `HANDOFF_RECONCILIATION_FAILED`. **DS02** measures blank customer IDs, including held sales, against all rows; 25% or less passes. **DS03** measures affected rows for each of R01–R06 against the rows assessed for that check; 5% or less passes. Decisions compare whole numbers, never rounded rates. A zero denominator gives `NOT_ASSESSED` with no value. |
+| 5.4 · [Great Expectations adapter](../apps/validation/_gx.py) | Great Expectations 1.25.0 runs in a separate offline process with an in-memory context and receives at most eleven counts. Its answers are checked again against the locked recount before anything is saved. |
+| 5.4 · [Completion](../apps/validation/runs.py) | Accepts only typed totals (E1). Saves the eight dataset results, the summary, its digest and the COMPLETE status together. A takeover during the dataset checks publishes nothing. The row-only test switch is removed (E2). |
+| 5.4 · [Service](../apps/validation/service.py) and [command](../apps/validation/management/commands/validate_ingestion.py) | `validate_ingestion` returns a complete report, a restricted failure report or a refusal. The command writes a new JSON file outside the repository and never overwrites an existing file. |
+
+### Owner verification
+
+All logs remain in Downloads.
+
+- `dataxai-gate53-c1-x01-20261216-130809-847385.txt` recorded the C1 correction: 2,175 passes, 43 allowed skips, no failures and 178 validation cases.
+- `dataxai-gate54-20261216-210133-928585.txt` was the first Gate 5.4 run. 206 of 207 focused cases passed. One DS01 test assumed exactly four comparisons. The launcher also reported that test group as passed, although the run correctly stopped as NOT VERIFIED. The test and the launcher's group reporting were both corrected.
+- `dataxai-gate54-20261216-220954-884383.txt` supports acceptance. It ran in the D7 interpreter with Great Expectations 1.25.0.
+
+| Corrected run | Evidence |
+| --- | --- |
+| Preflight and quality | Both PostgreSQL servers passed preflight. Ruff, Black, isort, Django system checks and migration drift checks exited 0. No migrations were generated. `staticfiles.W004` remains. |
+| Focused validation | 207 passed, none failed, in 532.12 s. Every named test group passed in full, including DS01 with all four receipt cases. |
+| Full Windows regression | 2,248 collected: **2,205 passed, 43 allowed skips, 0 failures and 0 errors** in 1,193.67 s. 208 validation cases. |
+| [T19](../apps/validation/tests/test_writer_postgres.py) | 50,000 peak live keys; chunks of 50,000, 50,000, 20,000 and 10,000 keys; four first-occurrence lookups. |
+| Skip checker | Exit 0. Overall exit code 0. |
+
+Across Gate 5.3, C1 and Gate 5.4, the non-validation suite stayed at 2,040 collected cases. Every added test is a validation test.
+
+### Independent review and remaining items
+
+Claude reviewed C1 and Gate 5.4 independently by reading the source only. The review found no blocking or important defects. It confirmed:
+
+- the earlier review findings I1, I2 and M1 are resolved;
+- E3 is deferred as planned.
+
+Eight minor items remain for later gates:
+
+- the command exits successfully while another run is in progress;
+- no test proves the offline guard around Great Expectations;
+- the DS01 test cannot detect two swapped receipt fields (the row stage repeats the same comparison);
+- invalid totals leave a run running until its lease expires;
+- a Great Expectations failure or timeout is reported only as `INTERNAL_ERROR`;
+- a blank converted stock code becomes the text `<NA>`, which R04 blocks first;
+- the older status lines described above, now superseded by this record;
+- §8.4 of the SRS does not name row-key failures under `HANDOFF_RECONCILIATION_FAILED`.
+
+### Conditions before Gate 5.5
+
+1. Great Expectations is installed only in the D7 environment, `D:\dataxai-runtime\ge-dryrun-venv`. In the main working environment every completion would fail with `INTERNAL_ERROR`. Either install `great-expectations==1.25.0` there, or record D7 as the Volume 5 test interpreter. Each option needs the owner's decision.
+2. Integrate Gates 5.2–5.4 into Git with separate technical and documentation commits, merge `main`, and verify Linux CI through a pull request. Each Git action is the owner's.
+3. Keep E3 for Gate 5.5: the fresh UCI run time, process peak memory including Great Expectations, peak R07 memory, whole-batch evidence encoding and the locked recount.
+4. Gates 5.5 and 5.6 each require separate authorization.
+
+At this record, Gates 5.2–5.4 are uncommitted on `feat/volume-5-validation-engine`, based on `c65c3bb`.
