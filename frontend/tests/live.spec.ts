@@ -31,7 +31,7 @@ test('real Django health, token, identity and refresh through the React API adap
     const identity = await identityResponse.json()
     await expect(page).toHaveURL(new RegExp('/' + app.toLowerCase() + '/dashboard$'))
     if (identity.business) {
-      await expect(page.getByRole('heading', { name: 'Sales import workspace' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Recent submissions' })).toBeVisible()
       await expect(
         page.getByRole('link', {
           name: app === 'Seller' ? 'My submissions' : 'Open submissions',

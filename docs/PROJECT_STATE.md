@@ -2223,3 +2223,32 @@ The contract was reviewed by the frontend integration thread before the owner ap
 ### Git
 
 PR #25 merged the backend at `2525505` on 2026-12-12: code commit `5b9713f` and contract commit `92e6fbe`. Its Linux CI passed. The frontend code is commit `df46ba8` on `feat/frontend-api-integration`, renamed from `codex/frontend-api-integration`, in PR #26. This record is added to PR #26 after `main` is merged into that branch. Merging PR #26 is the owner's action. Every further Git action and every new gate still needs the owner's approval.
+
+## 2026-12-15 — Sales import interface and single-business scope
+
+**IMPLEMENTED, TESTED, LOCALLY VERIFIED** in demo and API contract-preview modes. The revised screens still await the owner's live Django rehearsal and acceptance. The [12 December acceptance](#2026-12-12--volume-10a-accepted-sales-file-submissions-processing-and-receipts) covers the original Volume 10a integration.
+
+### Integration record
+
+[PR #26](https://github.com/MianArslan09/DataXAi/pull/26) merged at `756f766` on 12 December. The owner opened [PR #27](https://github.com/MianArslan09/DataXAi/pull/27) from `feat/frontend-api-integration` into `main` on 15 December. At review, the PR contained the interface and test changes in `32c5b81` and the frontend documentation in `aff75b3`. It was open. The changes preserve the [accepted API](backend-api-integration.md), Django permissions, ETL services, database schema and historical figure assets.
+
+### What the user sees
+
+- **Seller.** Choose or drop a supported CSV or XLSX file, follow personal submissions and reopen the latest completed import. Dashboard totals link to filtered lists. A failed count request displays “Unavailable”. A zero means the request succeeded and found no matching files.
+- **Manager.** Start a submission and follow the execution timeline. Separate figures show rows staged and batches interpreted. Failed and interrupted imports have their own filters. Batch details, Pakistan time and full references available for copying help reconcile the run.
+- **Admin.** Inspect imports from all Sellers in the configured business. Only a Seller can upload and only a Manager can start processing. Sellers can read only their own submissions, executions and receipts.
+- **Sealed receipt.** The interface checks that the receipt belongs to the successful execution before displaying rows received, rows staged, SAFE and UNRESOLVED. The first two counts measure successive steps. The last two classify outcomes. SAFE covers conversion and date interpretation. Validation remains separate.
+
+The interface follows the [30 November scope decision](PROJECT_ROADMAP.md#2026-11-30--etl-verification-roadmap-and-future-enhancements). Django supplies one business identity for multiple accounts. API mode excludes Business Assignments from the sidebar and rejects the old route. The demonstration retains its fictional assignments. Cross-business isolation remains **DEFERRED**. Restricting one Seller from another Seller's receipt is a separate check within the same business.
+
+### Evidence and open checks
+
+| Evidence | Result and scope |
+| --- | --- |
+| [Frontend verification](../frontend/docs/VERIFICATION.md#15-december-2026--sales-import-screens-and-single-business-scope) | TypeScript, the production build and Prettier passed. The final Playwright run passed 77 of 77 cases in 1.2 minutes, including the new assignment-route check. It supersedes the earlier 76-test run. The suite used demo data and intercepted API responses. |
+| [Regression cases](../frontend/tests/import-workflow.spec.ts) | Dashboard totals and filters, single-file selection, unavailable counts, receipt identity, desktop and mobile layout, and blocked assignment links. The optional live Django test was excluded. |
+| GitHub Actions for `aff75b3` | [CI](https://github.com/MianArslan09/DataXAi/actions/runs/49513401916) and [Frontend CI](https://github.com/MianArslan09/DataXAi/actions/runs/49513401950) passed. These results apply to that revision only. |
+
+This documentation update records earlier checks. No application tests or imports were rerun. The December 12 receipt figures remain historical evidence. For the revised screens, verify all four counts and the full receipt digest against the same backend execution after signing in again. Confirm that a second Seller cannot reopen it and Admin cannot upload or start processing.
+
+The [next proposed work](../frontend/docs/INTEGRATION.md#two-day-integration-priorities) is a single-business Admin directory, account creation and activation controls. The management APIs remain outstanding. Account management requires separate approval.
