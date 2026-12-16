@@ -349,6 +349,14 @@ Keep the engine in `apps/validation`. Use only contract C8 for ETL access. Follo
 
 The owner accepted [Draft 5](docs/validation-engine-srs.md) and approved Git integration planning. This [decision](docs/PROJECT_STATE.md#2026-12-10--volume-5-gate-51-accepted) supersedes the earlier request for review. Use plain English for commit messages and the pull request. Keep the owner's roadmap changes separate. Ask for approval before each Git action and before starting Gate 5.2.
 
+## 2026-12-12 — Volume 10a accepted
+
+The owner formally accepted Volume 10a on 2026-12-12: sales file submissions, Manager-started processing in the Docker worker and sealed receipts under contract [`api-10a-v1`](docs/backend-api-integration.md), with the live frontend screens. The [dated record](docs/PROJECT_STATE.md#2026-12-12--volume-10a-accepted-sales-file-submissions-processing-and-receipts) holds the evidence and limits. It supersedes the earlier statements that live API coverage is limited to login, identity, refresh and health, and that the frontend's business workflows use demo data; both now hold only outside sales imports. PR #25 merged the backend at `2525505`. The frontend and this record are in PR #26.
+
+Keep the R-B rule. Only the Seller (`business_analyst`) uploads, only the Manager (`data_engineer`) starts processing, and the Admin reads everything. Sellers see only their own submissions. It is a recorded exception; `core.permissions` keeps the Admin superset elsewhere. Run processing only in the Docker worker. Never start the Compose `web` service, which runs migrations, and always pass `-p dataxai`. Never delete the `dataxai_etl_activation` volume or use `down -v` or prune. Do not change the accepted ETL services, `interpretation-v2` or the `pk-presentation` profile from this app; a new profile or version needs its own gate.
+
+Open items are the browser token renewal after 5 minutes, live worker-stop and Redis-outage runs, and an account-management API. Each Git action and each new gate still needs the owner's approval.
+
 ## 2026-12-12 — Volume 5 Gate 5.2 authorized
 
 PR #24 merged Gate 3, `row-key-v1` and SRS Draft 5 into `main` at `c65c3bb`. Its Linux CI passed (run 48508157590). The owner authorized Gate 5.2 on 2026-12-12 and made Claude responsible for Volume 5, with Codex assisting under a written work split. See the [dated record](docs/PROJECT_STATE.md#2026-12-12--pr-24-merged-and-volume-5-gate-52-authorized). Work happens on `feat/volume-5-validation-engine`. Gate 5.2 is limited to records, migration, registries, pinning, refusals, claims, leases, failure codes and reuse. Gates 5.3–5.6 each need separate authorization. The owner runs the tests and approves every Git action. On 2026-12-12 the owner closed A9 for `row-key-v1` after Codex's review and Claude's independent review of the Step C corrections (row-key proposal §13.8).

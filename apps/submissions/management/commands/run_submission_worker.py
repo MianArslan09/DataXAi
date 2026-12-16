@@ -1,0 +1,60 @@
+"""The database-polling worker, for SUBMISSIONS_DISPATCH = "db_poll" (api-10a-v1 §10).
+
+Each pass runs the sweep, then the oldest QUEUED execution. Same API either way.
+Only one poller may run per database, and only in the runtime chosen at W0 (the
+ETL activation record is keyed by the database host).
+
+    python manage.py run_submission_worker          # runs until stopped
+    python manage.py run_submission_worker --once   # one pass, then exits
+"""
+
+import time
+
+from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
+from django.db import close_old_connections
+
+from submissions.models import Execution
+from submissions.sweep import sweep
+from submissions.worker import run_execution
+
+
+class Command(BaseCommand):
+    help = "Process QUEUED submission executions by polling the database."
+
+    def add_arguments(self, parser):
+        parser.add_argument("--once", action="store_true", help="Run one pass and exit.")
+        parser.add_argument(
+            "--interval", type=float, default=5.0, help="Seconds to wait when idle (default 5)."
+        )
+
+    def handle(self, *args, once=False, interval=5.0, **options):
+        if settings.SUBMISSIONS_DISPATCH != "db_poll":
+            raise CommandError("SUBMISSIONS_DISPATCH is not 'db_poll'; the Celery worker is used.")
+        if interval <= 0:
+            raise CommandError("--interval must be positive.")
+        while True:
+            close_old_connections()
+            worked = self.run_pass()
+            if once:
+                return
+            if not worked:
+                time.sleep(interval)
+
+    def run_pass(self):
+        """One sweep and at most one execution. Returns True if an execution was run."""
+        result = sweep()
+        for label, ids in (("interrupted", result.interrupted), ("succeeded", result.succeeded)):
+            for execution_id in ids:
+                self.stdout.write(f"Sweep: execution {execution_id} marked {label}.")
+        execution_id = (
+            Execution.objects.filter(state=Execution.State.QUEUED)
+            .order_by("requested_at")
+            .values_list("pk", flat=True)
+            .first()
+        )
+        if execution_id is None:
+            return False
+        state = run_execution(execution_id)
+        self.stdout.write(f"Execution {execution_id}: {state or 'not claimed'}.")
+        return True

@@ -5,12 +5,13 @@ import { dashboardPath } from './auth/roleAdapter'
 import { Card, Empty, Heading, LinkButton } from './components/ui'
 import { Shell } from './components/Shell'
 import { WorkspaceProvider } from './components/Workspace'
-import { workspaceService } from './services/providers'
+import { submissionApi, workspaceService } from './services/providers'
 import { navigation } from './routes'
 import { Admin } from './pages/Admin'
 import { Manager } from './pages/Manager'
 import { Seller } from './pages/Seller'
 import { Login } from './pages/Login'
+import { ImportWorkspace, supportsImportPage } from './pages/ImportWorkspace'
 
 function subscribe(cb: () => void) {
   window.addEventListener('hashchange', cb)
@@ -45,6 +46,14 @@ export function App() {
           <Heading title="Access denied" sub="This page is outside your workspace." />
           <LinkButton to={'#' + defaultPath}>Return to dashboard</LinkButton>
         </>
+      ) : submissionApi && user.businessId && supportsImportPage(user.appRole, slug) ? (
+        <ImportWorkspace
+          key={JSON.stringify([user.userId, user.businessId, user.appRole, slug, query])}
+          user={user}
+          slug={slug}
+          selected={new URLSearchParams(query).get('id')}
+          api={submissionApi}
+        />
       ) : missing || !workspaceService ? (
         <>
           <Heading

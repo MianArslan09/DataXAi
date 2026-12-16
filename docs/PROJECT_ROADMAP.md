@@ -317,3 +317,7 @@ Volume 4.7 is formally closed through PRs #18 and #19. The owner formally accept
 **Next planned milestone — Volume 4.9, Final ETL Verification Checkpoint.** Implementation requires separate owner authorization and approval of a bounded plan covering the existing evidence, remaining ETL limitations, downstream loading policies and the staging-to-validation integration boundary. Volume 5 remains a subsequent milestone.
 
 **Future Enhancements.** The owner has deferred multi-shop and multi-tenant SaaS functionality. The current product serves a single business with role-based access control. If the thesis explicitly requires either deferred capability, academic requirements reconciliation remains outstanding. Tenant models, migrations and multi-shop infrastructure are outside current implementation scope.
+
+## 2026-12-12 — Volume 10a integrated
+
+Volume 10a is formally accepted: sales file submissions, Manager-started processing and sealed receipts, with the live frontend screens. The backend merged through PR #25. The frontend and the acceptance record are in PR #26. The evidence and remaining limits are in the [December 12 project-state record](PROJECT_STATE.md#2026-12-12--volume-10a-accepted-sales-file-submissions-processing-and-receipts). Open follow-ups: browser token renewal after 5 minutes, live worker-stop and Redis-outage runs, and an account-management API. Volume 5 continues under its own gates.
