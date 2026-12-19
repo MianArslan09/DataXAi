@@ -1,35 +1,33 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import type { AppRole } from '../auth/roleAdapter'
 import {
-  Badge,
-  Busy,
-  Card,
-  Empty,
-  Field,
-  Heading,
-  LinkButton,
-  Notice,
-  Table,
-} from '../components/ui'
+  ArrowLeft,
+  CircleCheck,
+  FileUp,
+  Inbox,
+  ListChecks,
+  RefreshCw,
+  UploadCloud,
+} from 'lucide-react'
+import { Busy, Card, Heading, LinkButton, Notice } from '../components/ui'
+import {
+  FileIcon,
+  Reference,
+  SubmissionTable,
+  importLink,
+  statusLabels,
+} from '../components/ImportUI'
 import { href, importContractPreview } from '../routes'
 import { ApiError } from '../services/apiClient'
-import type { AuthenticatedUser } from '../services/contracts'
+import { number, type AuthenticatedUser } from '../services/contracts'
 import {
-  importProfile,
-  stages,
   type ProcessingState,
   type SubmissionApi,
   type SubmissionPage,
   type SubmissionResponse,
 } from '../services/submissions'
 import { ImportDetail } from './ImportDetail'
-
-export function supportsImportPage(role: AppRole, slug: string) {
-  if (slug === 'dashboard') return true
-  if (role === 'Seller') return slug === 'submit' || slug === 'status'
-  if (role === 'Manager') return slug === 'submissions' || slug === 'batch'
-  return slug === 'submissions'
-}
+import { ImportDashboard } from './ImportDashboard'
+import '../styles/imports.css'
 
 function SubmissionUpload({ api, statusPath }: { api: SubmissionApi; statusPath: string }) {
   const input = useRef<HTMLInputElement>(null)
@@ -41,7 +39,9 @@ function SubmissionUpload({ api, statusPath }: { api: SubmissionApi; statusPath:
   const [rejected, setRejected] = useState(false)
   const [registered, setRegistered] = useState<SubmissionResponse | null>(null)
 
+  const [dragging, setDragging] = useState(false)
   function choose(next: File | null) {
+    if (sending.current) return
     requestKey.current = null
     setFile(next)
     setError('')
@@ -66,7 +66,6 @@ function SubmissionUpload({ api, statusPath }: { api: SubmissionApi; statusPath:
       setRegistered(saved)
       setFile(null)
       requestKey.current = null
-      if (input.current) input.current.value = ''
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Upload unavailable.')
       if (
@@ -83,69 +82,140 @@ function SubmissionUpload({ api, statusPath }: { api: SubmissionApi; statusPath:
   }
 
   return (
-    <Card title="Upload a sales file">
-      <form className="padded form-layout narrow" onSubmit={upload}>
-        <Field
-          label="Sales file"
-          hint="Supported presentation layouts · CSV or XLSX · up to 50 MiB"
-        >
-          <input
-            ref={input}
-            type="file"
-            accept=".csv,.xlsx"
-            disabled={busy}
-            onChange={(event) => choose(event.target.files?.[0] ?? null)}
-          />
-        </Field>
-        <p>
-          Import profile <strong>{importProfile}</strong>
-        </p>
-        {error && <Notice error>{error}</Notice>}
-        {error && requestKey.current && !rejected && (
-          <p>Retry sends the same file with its original request key.</p>
-        )}
-        <div className="action-row">
-          <button className="btn primary" disabled={!file || busy || rejected}>
-            {busy
-              ? 'Uploading…'
-              : requestKey.current && error && !rejected
-                ? 'Retry upload'
-                : 'Upload file'}
-          </button>
-          {error && file && !busy && (
-            <button
-              type="button"
-              className="btn secondary"
-              onClick={() => {
+    <div className="wide-grid import-upload">
+      <Card title="Upload a sales file" icon={FileUp}>
+        <form className="padded form-layout" onSubmit={upload}>
+          <label
+            className={'import-drop' + (dragging ? ' dragging' : '')}
+            onDragOver={(event) => {
+              event.preventDefault()
+              if (!busy) setDragging(true)
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(event) => {
+              event.preventDefault()
+              setDragging(false)
+              if (busy) return
+              const files = event.dataTransfer.files
+              if (files.length === 1) choose(files[0])
+              else {
                 choose(null)
-                if (input.current) {
-                  input.current.value = ''
-                  input.current.focus()
-                }
+                setError('Choose one sales file at a time.')
+              }
+            }}
+          >
+            <input
+              ref={input}
+              type="file"
+              aria-label="Sales file"
+              aria-describedby="import-selection"
+              accept=".csv,.xlsx"
+              disabled={busy}
+              onChange={(event) => {
+                const next = event.target.files?.[0]
+                if (next) choose(next)
+                event.target.value = ''
               }}
-            >
-              Start a new upload
+            />
+            {file ? (
+              <FileIcon kind={/\.xlsx$/i.test(file.name) ? 'EXCEL' : 'CSV'} />
+            ) : (
+              <UploadCloud size={32} />
+            )}
+            <strong id="import-selection" aria-live="polite">
+              {file ? file.name : 'Drop a sales file here'}
+            </strong>
+            <span>
+              {file ? number(file.size) + ' bytes' : 'CSV or Excel (.xlsx) · Up to 50 MiB'}
+            </span>
+            <span className="btn secondary">{file ? 'Choose another file' : 'Browse files'}</span>
+          </label>
+          <div className="action-row">
+            <button className="btn primary" disabled={!file || busy || rejected}>
+              <FileUp size={16} />
+              {busy
+                ? 'Uploading…'
+                : requestKey.current && error && !rejected
+                  ? 'Retry upload'
+                  : 'Upload file'}
             </button>
+            {file && !busy && (
+              <button
+                type="button"
+                className="btn secondary"
+                onClick={() => {
+                  choose(null)
+                  input.current?.focus()
+                }}
+              >
+                Clear selection
+              </button>
+            )}
+          </div>
+          {error && <Notice error>{error}</Notice>}
+          {error && requestKey.current && !rejected && (
+            <p className="muted">
+              Retrying uses the original upload request to prevent duplicates.
+            </p>
           )}
+          {registered && (
+            <div className="upload-success">
+              <div role="status">
+                <CircleCheck size={18} />
+                <strong>{registered.original_filename} registered</strong>
+              </div>
+              <Reference label="submission reference" value={registered.id} />
+              <p>Open the submission to check processing and receipt availability.</p>
+              <LinkButton to={importLink(statusPath, registered.id)}>
+                Open submission status
+              </LinkButton>
+            </div>
+          )}
+        </form>
+      </Card>
+      <Card title="Import guide" icon={ListChecks}>
+        <div className="padded stack">
+          <div>
+            <h3>File layout</h3>
+            <p>Use the Pakistan retail presentation template in CSV or Excel format.</p>
+          </div>
+          <div>
+            <h3>Processing</h3>
+            <p>
+              A Manager starts processing after the upload is registered. Follow its progress in
+              Submission Status.
+            </p>
+          </div>
+          <div>
+            <h3>Receipt</h3>
+            <p>
+              Open the sealed receipt to see the rows received, staged and interpreted, including
+              any unresolved issues.
+            </p>
+          </div>
         </div>
-        {registered && (
-          <>
-            <Notice>
-              Registered {registered.original_filename} · {registered.id}
-            </Notice>
-            <LinkButton to={statusPath + '?id=' + encodeURIComponent(registered.id)}>
-              Open submission status
-            </LinkButton>
-          </>
-        )}
-      </form>
-    </Card>
+      </Card>
+    </div>
   )
 }
 
-function ImportRegister({ api, detailPath }: { api: SubmissionApi; detailPath: string }) {
+function ImportRegister({
+  api,
+  detailPath,
+  initialFilter,
+  batch,
+}: {
+  api: SubmissionApi
+  detailPath: string
+  initialFilter: string | null
+  batch: boolean
+}) {
   const [page, setPage] = useState(1)
-  const [filter, setFilter] = useState<ProcessingState | ''>('')
+  const [filter, setFilter] = useState<ProcessingState | ''>(
+    initialFilter && Object.hasOwn(statusLabels, initialFilter)
+      ? (initialFilter as ProcessingState)
+      : '',
+  )
   const [refresh, setRefresh] = useState(0)
   const [data, setData] = useState<SubmissionPage | null>(null)
   const [error, setError] = useState('')
@@ -167,24 +237,32 @@ function ImportRegister({ api, detailPath }: { api: SubmissionApi; detailPath: s
   }, [api, page, filter, refresh])
 
   return (
-    <Card title="Submission register">
+    <Card
+      title={batch ? 'Select a submission' : 'Submission register'}
+      icon={Inbox}
+      className="import-register"
+    >
       <div className="filters">
-        <select
-          aria-label="Filter by execution status"
-          value={filter}
-          onChange={(e) => {
-            setFilter(e.target.value as ProcessingState | '')
-            setPage(1)
-          }}
-        >
-          <option value="">All statuses</option>
-          {Object.entries(stages).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
+        <label>
+          Status
+          <select
+            aria-label="Filter by execution status"
+            value={filter}
+            onChange={(e) => {
+              setFilter(e.target.value as ProcessingState | '')
+              setPage(1)
+            }}
+          >
+            <option value="">All statuses</option>
+            {Object.entries(statusLabels).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
         <button className="btn secondary" onClick={() => setRefresh((n) => n + 1)}>
+          <RefreshCw size={14} />
           Refresh list
         </button>
       </div>
@@ -194,36 +272,32 @@ function ImportRegister({ api, detailPath }: { api: SubmissionApi; detailPath: s
         <Busy>Loading submissions</Busy>
       ) : (
         <>
-          <Table
-            headers={['Sales file', 'Submitted by', 'Registered (UTC)', 'Processing']}
-            rows={data.results.map((s) => [
-              <a className="table-link" href={detailPath + '?id=' + encodeURIComponent(s.id)}>
-                {s.original_filename}
-              </a>,
-              s.submitted_by.username,
-              s.created_at,
-              <Badge>{stages[s.processing_state]}</Badge>,
-            ])}
+          <SubmissionTable
+            items={data.results}
+            detailPath={detailPath}
             empty="No submissions match this view."
           />
-          <div className="padded action-row">
+          <div className="import-toolbar">
             <span>
-              {data.count} submissions · Page {page}
+              {number(data.count)} {data.count === 1 ? 'submission' : 'submissions'} · Page{' '}
+              {number(page)}
             </span>
-            <button
-              className="btn secondary"
-              disabled={!data.previous}
-              onClick={() => setPage(page - 1)}
-            >
-              Previous
-            </button>
-            <button
-              className="btn secondary"
-              disabled={!data.next}
-              onClick={() => setPage(page + 1)}
-            >
-              Next
-            </button>
+            <div className="action-row">
+              <button
+                className="btn secondary"
+                disabled={!data.previous}
+                onClick={() => setPage(page - 1)}
+              >
+                Previous
+              </button>
+              <button
+                className="btn secondary"
+                disabled={!data.next}
+                onClick={() => setPage(page + 1)}
+              >
+                Next
+              </button>
+            </div>
           </div>
         </>
       )}
@@ -235,11 +309,13 @@ export function ImportWorkspace({
   user,
   slug,
   selected,
+  filter,
   api,
 }: {
   user: AuthenticatedUser
   slug: string
   selected: string | null
+  filter: string | null
   api: SubmissionApi
 }) {
   const seller = user.appRole === 'Seller'
@@ -248,59 +324,72 @@ export function ImportWorkspace({
   const detailPath = manager ? href('Manager', 'batch') : listPath
   const upload = seller && slug === 'submit'
   const dashboard = slug === 'dashboard'
+  const detail = !dashboard && !upload && selected
+  const title = dashboard
+    ? user.appRole + ' dashboard'
+    : upload
+      ? 'Submit data'
+      : detail
+        ? 'Import status and receipt'
+        : slug === 'batch'
+          ? 'Batch processing'
+          : seller
+            ? 'My submissions'
+            : 'Submissions'
+  const subtitle = importContractPreview
+    ? 'API contract preview · Fixture responses only'
+    : 'Sales imports'
+  let action
+  if (detail || upload) {
+    action = (
+      <LinkButton to={listPath}>
+        <ArrowLeft size={16} />
+        All submissions
+      </LinkButton>
+    )
+  } else if (seller) {
+    action = (
+      <LinkButton primary to={href('Seller', 'submit')}>
+        <FileUp size={16} />
+        Upload a sales file
+      </LinkButton>
+    )
+  } else if (dashboard) {
+    action = (
+      <LinkButton primary to={listPath}>
+        <Inbox size={16} />
+        Open submissions
+      </LinkButton>
+    )
+  }
   return (
-    <>
-      <Heading
-        title={
-          dashboard
-            ? user.appRole + ' dashboard'
-            : upload
-              ? 'Submit data'
-              : selected
-                ? 'Import status and receipt'
-                : 'Submissions'
-        }
-        sub={[
-          importContractPreview ? 'API contract preview · Fixture responses only' : 'Sales imports',
-          user.businessName,
-        ]
-          .filter(Boolean)
-          .join(' · ')}
-        action={
-          !dashboard && selected ? (
-            <LinkButton to={listPath}>All submissions</LinkButton>
-          ) : undefined
-        }
-      />
+    <div className="imports">
+      <Heading title={title} sub={subtitle + ' · ' + user.businessName} action={action} />
       {user.appRole === 'Admin' && (
-        <Notice>Read-only access. Sellers upload files and Managers start processing.</Notice>
+        <div className="soft-note admin-access">
+          Read-only access to all imports for this business. Sellers upload files and Managers start
+          processing.
+        </div>
       )}
       {dashboard ? (
-        <Card title="Sales import workspace">
-          <div className="padded action-row">
-            {seller && (
-              <LinkButton primary to={href('Seller', 'submit')}>
-                Upload a sales file
-              </LinkButton>
-            )}
-            <LinkButton primary={!seller} to={listPath}>
-              {seller ? 'My submissions' : 'Open submissions'}
-            </LinkButton>
-          </div>
-        </Card>
+        <ImportDashboard
+          role={user.appRole}
+          api={api}
+          listPath={listPath}
+          detailPath={detailPath}
+        />
       ) : upload ? (
         <SubmissionUpload api={api} statusPath={listPath} />
-      ) : selected ? (
-        <ImportDetail api={api} submissionId={selected} canStart={manager} />
-      ) : slug === 'batch' ? (
-        <Card title="Select a submission">
-          <Empty>
-            <LinkButton to={listPath}>Open submission register</LinkButton>
-          </Empty>
-        </Card>
+      ) : detail ? (
+        <ImportDetail api={api} submissionId={detail} canStart={manager} />
       ) : (
-        <ImportRegister api={api} detailPath={detailPath} />
+        <ImportRegister
+          api={api}
+          detailPath={detailPath}
+          initialFilter={filter}
+          batch={slug === 'batch'}
+        />
       )}
-    </>
+    </div>
   )
 }

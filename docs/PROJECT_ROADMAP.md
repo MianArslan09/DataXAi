@@ -321,3 +321,9 @@ Volume 4.7 is formally closed through PRs #18 and #19. The owner formally accept
 ## 2026-12-12 — Volume 10a integrated
 
 Volume 10a is formally accepted: sales file submissions, Manager-started processing and sealed receipts, with the live frontend screens. The backend merged through PR #25. The frontend and the acceptance record are in PR #26. The evidence and remaining limits are in the [December 12 project-state record](PROJECT_STATE.md#2026-12-12--volume-10a-accepted-sales-file-submissions-processing-and-receipts). Open follow-ups: browser token renewal after 5 minutes, live worker-stop and Redis-outage runs, and an account-management API. Volume 5 continues under its own gates.
+
+## 2026-12-15 — Sales import screens and next integration
+
+[PR #26](https://github.com/MianArslan09/DataXAi/pull/26) merged the accepted Volume 10a frontend. [PR #27](https://github.com/MianArslan09/DataXAi/pull/27) improves dashboard navigation, execution progress and sealed receipts. The [15 December checkpoint](PROJECT_STATE.md#2026-12-15--sales-import-interface-and-single-business-scope) separates frontend regression results from the pending live review.
+
+The next proposed API work covers the Admin user directory, account creation and activation controls for the existing business. Multiple users can already sign in. The November 30 decision to defer multi-business operation still applies. Business registration, reassignment and tenant isolation remain future enhancements. Validation and predictive modelling keep their separate gates.

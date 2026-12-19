@@ -1,20 +1,33 @@
 # DataXAi React frontend
 
-Eight interactive views for Chapter 4, Section 4.4.1. The default demonstration runs independently of Django, PostgreSQL, Redis, and Celery. The interface uses React, TypeScript, Vite, bundled Inter fonts, and Lucide icons.
+The live presentation uses one configured business with Admin, Manager and Seller accounts. Use [Django sales import mode](#django-sales-import-mode) for real imports and receipts. The [integration plan](docs/INTEGRATION.md#single-business-presentation-scope) lists the next account-management work and the proposed thesis wording.
+
+The separate Chapter 4 prototype runs independently of Django, PostgreSQL, Redis and Celery. The interface uses React, TypeScript, Vite, bundled Inter fonts and Lucide icons.
 
 ## Run locally
 
-Use Node.js 22.12 or later and npm. Run these commands in PowerShell.
+Use Node.js 22.12 or later and npm. Open PowerShell at the root of the frontend integration checkout. Run `npm.cmd ci` inside `frontend` for an initial install if dependencies are missing. For a [live presentation](#django-sales-import-mode) use the configured Django server and worker.
 
 ```powershell
-Set-Location D:\dataxai\frontend
-npm.cmd ci
+Set-Location .\frontend
+$env:VITE_DATA_MODE = 'api'
 npm.cmd run dev
 ```
 
-Open the local URL printed by Vite. Choose **Admin**, **Manager**, or **Seller**, then **Sign in**. Each role button fills in a fictional username and password. Sign out in the sidebar to switch roles. On this checkout the review preview was launched on port 5183.
+Open the URL printed by Vite and sign in with a Django account.
 
 ## Explore the demonstration
+
+To review the separate prototype, start Vite from the same `frontend` directory in another PowerShell session.
+
+```powershell
+$env:VITE_DATA_MODE = 'demo'
+npm.cmd run dev -- --port 5174
+```
+
+Choose **Admin**, **Manager**, or **Seller**, then **Sign in**. Each role button fills in a fictional username and password. Sign out in the sidebar to switch roles.
+
+The historical prototype includes fictional businesses and account reassignment for the original interface studies. These controls exist only in demo mode. Multi-business operation is a future enhancement.
 
 | Role | What to try |
 | --- | --- |
@@ -34,7 +47,7 @@ The Seller dashboard predictions are separate, dated example outputs. Changing t
 
 ## Django sales import mode
 
-Copy `.env.example` to `.env.local` in **frontend**. Set `VITE_DATA_MODE=api` and set `DJANGO_ORIGIN` to a running local Django server, then restart Vite. The development and preview servers proxy same-origin `/api` requests. A separately hosted production build needs an equivalent same-origin route to Django. Vite reads the data mode at build time.
+If needed, initialise `.env.local` from `.env.example` in **frontend**. Set `VITE_DATA_MODE=api` and point `DJANGO_ORIGIN` at a running local Django server, then restart Vite. The development and preview servers proxy same-origin `/api` requests. A separately hosted production build needs an equivalent same-origin route to Django. Vite reads the data mode at build time.
 
 Use Django from the backend API integration branch with the owner's prepared application database and activated worker. Sign in as a Seller to upload a supported CSV or XLSX file using the `pk-presentation` profile. A Manager opens the submission and selects **Start processing**. Sellers can revisit their own submissions. Admin has read-only import access. The screen reads progress from the execution endpoint and the final counts from its sealed receipt.
 
