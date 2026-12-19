@@ -5,8 +5,8 @@
 | Author | M Arslan Ahmad (project owner) |
 | Version | Draft 5 |
 | Date | 2026-12-10 |
-| Status | **The owner accepted Draft 5 at Gate 5.1 on 2026-12-10.** D1–D17 and both prerequisites are approved. Implementation and verification of the Validation Engine follow separately (§16). |
-| Code baseline | Volume 4 merge `1c006e5` (PR #23). The tracked tree at `583f132` matches that merge. Gate 3 and the row-key prerequisite await Git integration. |
+| Status | **Draft 5 accepted at Gate 5.1 on 2026-12-10. Gate 5.2 accepted on 2026-12-14. [Gate 5.3 accepted on 2026-12-15](PROJECT_STATE.md#2026-12-15--volume-5-gate-53-accepted). [Correction C1 and Gate 5.4 accepted on 2026-12-16](PROJECT_STATE.md#2026-12-16--volume-5-correction-c1-and-gate-54-accepted).** D1–D17 and both prerequisites remain approved. Gates 5.5 and 5.6 remain gated (§16). |
+| Code baseline | `main` at `c65c3bb` (PR #24, 2026-12-10), which integrates Gate 3, the row-key prerequisite and this specification; Linux CI passed. Earlier baseline: Volume 4 merge `1c006e5` (PR #23). |
 | Depends on | [ETL hand-off](etl-validation-handoff.md) `etl-validation-handoff-v1` and [row keys](etl-row-key-proposal.md#136-owner-decisions) `row-key-v1`, both accepted on 2026-12-10 with the Excel precision qualification (§3.3). |
 | Rules it applies | `docs/etl-loading-policies.md` (accepted 2026-12-02, amended with Gate 4 on 2026-12-03); `docs/etl-source-profiles.md`; `docs/etl-row-conversion-outcomes.md` (Gate 4) |
 
@@ -36,6 +36,7 @@
   - Correction 1: the zero-sales case covers both a header-only CSV with one empty batch and a header-only XLSX selection with zero batches (§4.2 rule 9, §4.4 E8, §9.1, T21).
   - Correction 2: the G3-1 equality check compares the seven non-date fields, and date outcomes are verified separately (§3.3, §5.5 DS01, T17).
 - Draft 5 (2026-12-10) records the owner's Step D decisions. It establishes the public calls and evidence for G3-1 through G3-4, defines how R07 compares staged rows, and carries the basis of each match and the limits of the evidence into storage, reporting and acceptance tests.
+- On 2026-12-16 the owner approved `rules-v1.1` for C1. Its typed X01 input supersedes the Draft 3 raw-input note above. The earlier digest remains available for historical records.
 
 ## 1. Goal
 
@@ -47,7 +48,7 @@ Volume 4 stores the values its readers produced and records their interpretation
 
 **In scope:**
 - Row-level checks with Pydantic models, and dataset-level checks with Great Expectations (the architecture's fixed tools).
-- The checks in §5, under one versioned rule set, `rules-v1`.
+- The checks in §5, under the active versioned rule set, `rules-v1.1`.
 - Per-row Volume 5 policy status: publication holds and per-analysis exclusions (§6), as defined by the accepted loading policies.
 - Separate counts for faults, holds, exclusions, checks that could not be performed and possible duplicates (§4).
 - Validation records in `apps/validation`, a run service, a management command and a JSON report written outside the repository.
@@ -254,7 +255,9 @@ Within each analysis the row is counted once, as held, not also as excluded. It 
 
 If the customer ID were blank, X02 would also be `EXCLUDED`. The row would still be counted once per bucket, as held.
 
-## 5. Check catalogue, `rules-v1`
+## 5. Check catalogue, `rules-v1.1`
+
+C1 introduced `rules-v1.1` on 2026-12-16 because X01 now matches the trimmed, typed stock code, keeping the earlier raw-input definition intact for historical runs.
 
 ### 5.1 Row checks (Pydantic)
 
@@ -275,7 +278,7 @@ If the customer ID were blank, X02 would also be `EXCLUDED`. The row would still
 
 | ID | Code | Inputs | Excluded when | Not assessed when | Effect |
 | --- | --- | --- | --- | --- | --- |
-| X01 | `EXCLUDED_NON_PRODUCT` | Raw `stock_code`; the pinned non-product list, which must belong to the import's source profile (§8.5) | The trimmed stock code exactly matches a code on the list (case-sensitive). UCI v1: 23 codes; UCI v2: 28 codes; presentation v1: `DELIVERY`, `COD-FEE`. | `stock_code` has an R01 or R04 finding | Left out of product demand and customer value (policies §7.1) |
+| X01 | `EXCLUDED_NON_PRODUCT` | Typed `stock_code`, trimmed (G3-1 converter output), and the pinned non-product list for the import's source profile (§8.5). Using the converted code keeps the classification consistent when different batches read the same code as a number or as text. | The trimmed stock code exactly matches a code on the list (case-sensitive). UCI v1: 23 codes; UCI v2: 28 codes; presentation v1: `DELIVERY`, `COD-FEE`. | `stock_code` has an R01 or R04 finding | Left out of product demand and customer value (policies §7.1) |
 | X02 | `EXCLUDED_UNIDENTIFIED_CUSTOMER` | Raw `external_customer_id` | The raw customer ID is genuinely blank: null, empty or only whitespace (E4b) | `external_customer_id` has an R01 finding: unreadable is not blank (E4a) | Left out of customer value only. Still counts in product demand (FR-20). Never pooled into one "guest" customer (policies §7.2). |
 
 ### 5.3 Hold without a fault
@@ -370,7 +373,7 @@ Every input that can change a run's answer is resolved and pinned **before the f
 | Input | Pinned as |
 | --- | --- |
 | The import | ingestion id, proof binding digest and sealed `receipt_digest` |
-| Rules | `rules-v1` and the digest of its definitions |
+| Rules | `rules-v1.1` and the digest of its definitions. The historical `rules-v1` keeps its original digest and is refused for new runs with `UNKNOWN_VERSION`. |
 | Hand-off and duplicate keys | Contract version `etl-validation-handoff-v1` (C11) and key version `row-key-v1` from `etl.row_keys.ROW_KEY_VERSION` |
 | Source profile | profile name and version, identified from the import (§8.5) |
 | Non-product list | owning profile, list version, and the digest of its codes; it must be permitted for the import's profile (§8.5) |
@@ -406,7 +409,7 @@ Every input that can change a run's answer is resolved and pinned **before the f
 | `PROFILE_NOT_REGISTERED` | The bound date profile matches no registered source profile, or more than one (§8.5) |
 | `LIST_NOT_FOR_PROFILE` | The requested non-product list belongs to another source profile (§8.5) |
 | `LIST_VERSION_NOT_PERMITTED` | The requested list version is not permitted for the import's profile (§8.5) |
-| `UNKNOWN_VERSION` | A requested rules, threshold or contract version does not exist |
+| `UNKNOWN_VERSION` | A requested rules, threshold or contract version is unknown, or the rules version is retired |
 
 The caller gets the refusal code. No `ValidationRun` and no other record is created.
 
@@ -587,7 +590,7 @@ The classification counts include held rows (§4.2 rule 3), so they are compared
 | ID | How |
 | --- | --- |
 | FR-08 | Every run records its pinned inputs, including the rules version. The link to a submission comes in Volume 10a. |
-| FR-11 | `rules-v1`, the source profiles, the non-product lists and the thresholds are versioned and digested. Manager editing of rules comes later (Volumes 6, 7 and 10). |
+| FR-11 | `rules-v1.1`, the source profiles, the non-product lists and the thresholds are versioned and digested. Manager editing of rules comes later (Volumes 6, 7 and 10). |
 | FR-12 | Every failed rule is recorded with its original input value, against its row and field. |
 | FR-13, rules part | Affected, assessed and not-assessed rows per check, and field findings per field |
 | FR-14 | Sign conflicts are flagged; returns stay valid. |
@@ -609,7 +612,7 @@ The owner approved D1–D14, D16 and D17 on 2026-12-03. The owner approved D15(a
 | D7 | Before 5.4, run a dry-run check that Great Expectations 1.x installs alongside the project's pandas and numpy. If it does not, the owner decides how to proceed. | **Yes** | **Approved 2026-12-03** |
 | D8 | Dataset warning thresholds: blank-customer share and fault rate per check | Blank customers **25%** (UCI's 22.77% passes, and an export that suddenly drops IDs is caught); fault rate per check **5%** of assessed rows. Warnings only. Versioned as thresholds v1. | **Approved 2026-12-03** as initial warning thresholds: **25%** blank customer IDs and **5%** faulted assessed rows (thresholds v1) |
 | D9 | Which UCI import Volume 5 verifies: the recorded legacy run (every row timezone-held, profile `unconfigured`) or a fresh bound ingestion under `interpretation-v2` with the UCI profile v2 form | **A fresh ingestion**, which the owner runs | **Approved 2026-12-03:** a fresh UCI import under `interpretation-v2` with the approved `Europe/London` profile (the `uci-online-retail-ii` v2 form, §8.5) |
-| D10 | Lenient numbers the converter accepts (`" 1250 "`, `1_000`, `1e3`; Gate 4 D15): flag them in v1 or later | **Later**, not in `rules-v1` | **Approved 2026-12-03:** later |
+| D10 | Lenient numbers the converter accepts (`" 1250 "`, `1_000`, `1e3`; Gate 4 D15): flag them in v1 or later | **Later**, unchanged in `rules-v1.1` | **Approved 2026-12-03:** later |
 | D11 | How results are reached in Volume 5: the Python service, a management command and a JSON report only; the API waits for Volume 10 | **Yes** | **Approved 2026-12-03** |
 | D12 | Run identity: pin every input of §8.2, reuse a `COMPLETE` run with the same `input_digest`, and create a new run for changed inputs | **Yes** | **Approved 2026-12-03** |
 | D13 | Simultaneous and interrupted runs: one active run per (ingestion, `input_digest`), a claim token and a lease, and retry only after the lease expires | **Yes, with a 10-minute lease** renewed per write chunk | **Approved 2026-12-03:** 10-minute renewable lease |
@@ -620,16 +623,16 @@ The owner approved D1–D14, D16 and D17 on 2026-12-03. The owner approved D15(a
 
 ## 16. Gates
 
-The owner accepted the Volume 4 prerequisites on 2026-12-10. Independent review of the corrections is scheduled with the completed Volume 5 review. Gate 3 Git integration and Linux CI are pending. The owner runs all tests locally and authorizes each gate and Git action separately.
+The owner accepted the Volume 4 prerequisites on 2026-12-10. PR #24 integrated them at `c65c3bb` and its Linux CI passed. The owner closed [row-key review A9](etl-row-key-proposal.md#138-a9-closure-2026-12-12) on 2026-12-12. See the [integration record](PROJECT_STATE.md#2026-12-12--pr-24-merged-and-volume-5-gate-52-authorized). The 2026-12-15 update recorded gate progress only. On 2026-12-16 the owner approved D7, the C1 version change and the GX 1.25.0 pin. The owner runs all tests locally and authorizes each gate and Git action separately.
 
-| Gate | Content | State (2026-12-10) |
+| Gate | Content | State (2026-12-16) |
 | --- | --- | --- |
 | 4.9 Gate 3 | Written contract `etl-validation-handoff-v1`, C1–C11, P1–P7 and D15(a) | Owner accepted 2026-12-10. All 23 conformance cases passed in the Windows run. |
-| G3-4 prerequisite | Read-only `row-key-v1` with the eight differences in §13.2 of its proposal | Owner accepted 2026-12-10 with the A5 Excel precision qualification. A9 independent review and Linux CI remain outstanding. |
+| G3-4 prerequisite | Read-only `row-key-v1` with the eight differences in §13.2 of its proposal | Owner accepted 2026-12-10 with the A5 Excel precision qualification. Linux CI passed with PR #24. The owner closed A9 on 2026-12-12 after two reviews, one independent of the corrections (proposal §13.8). |
 | 5.1 | Formal acceptance of this SRS | The owner accepted Draft 5 and all 17 design decisions on 2026-12-10. See the [acceptance record](PROJECT_STATE.md#2026-12-10--volume-5-gate-51-accepted). |
-| 5.2 | Validation records, reversible migration, registries, input pinning, pre-run refusals, claim and lease handling, failure codes and reuse | Gate 5.1 is complete. Git integration and separate owner authorization are required before implementation. Row checks start at 5.3. |
-| 5.3 | Row checks R01–R06, classifications, not-assessed handling, possible duplicates (R07), policy status and buckets | Gated |
-| 5.4 | Dataset checks with Great Expectations, after D7 | Gated |
+| 5.2 | Validation records, reversible migrations, registries, input pinning, pre-run refusals, claim and lease handling, failure codes and reuse | [Owner accepted 2026-12-14](PROJECT_STATE.md#2026-12-14--volume-5-gate-52-accepted). All 91 focused cases passed. The Windows regression and skip checker passed. |
+| 5.3 | Row checks R01–R06, classifications, not-assessed handling, possible duplicates (R07), policy status and buckets | [Owner accepted 2026-12-15](PROJECT_STATE.md#2026-12-15--volume-5-gate-53-accepted) after review of [all five steps](validation-gate-5.3-plan.md). All 174 validation cases passed, including T19. That evidence covers the row stage only. |
+| 5.4 | Dataset checks, completion and external reporting with Great Expectations 1.25.0 | [Owner accepted 2026-12-16](PROJECT_STATE.md#2026-12-16--volume-5-correction-c1-and-gate-54-accepted) together with correction C1 (`rules-v1.1`), after an independent review of the [plan's](validation-gate-5.4-plan.md) implementation. The Windows run in the D7 environment passed 207 focused cases and 2,205 full-suite cases, with 43 allowed skips. Linux CI was not verified at acceptance. |
 | 5.5 | Owner-run demo row-by-row and UCI verification scripts and evidence | Gated |
 | 5.6 | Documentation, traceability update and acceptance | Gated |
 
@@ -637,7 +640,7 @@ The owner accepted the Volume 4 prerequisites on 2026-12-10. Independent review 
 
 | Risk | Mitigation |
 | --- | --- |
-| Great Expectations does not fit the project's pandas or numpy | D7 dry run before 5.4; dataset checks are isolated in their own gate. |
+| Great Expectations does not fit the project's pandas or numpy | The owner’s isolated D7 trial established compatibility for GX 1.25.0. Verify dataset behavior and the application environment separately. |
 | Over a million policy-status rows slow down UCI runs | Bulk inserts per chunk, and N4 measurement. D5 can be revisited with evidence. |
 | The duplicate key index grows with the import (about 1.07 million keys for UCI) | The keys live in the database, not memory (N3); the index cost is part of the N4 measurement. |
 | A configured source batch much larger than 50,000 rows raises Volume 5's memory | The duplicate step stays capped at 50,000 keys (N3, T19). The rest of the process holds one whole source batch, as Volume 4 loads it (C2); the UCI run records the process's peak memory. |

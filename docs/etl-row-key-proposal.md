@@ -369,7 +369,7 @@ The following table records runs before §13.2 item 8.
 | Mutation checks | Seven deliberate breaks, each in its own process: the four of the first round plus the three of §13.4. Each made the tests fail. | TESTED |
 | Existing tests | `test_validation_handoff.py` still 13 passed | TESTED |
 | Speed on UCI | Not measured | NOT VERIFIED |
-| Independent follow-up review and owner acceptance (A9) | — | Pending |
+| Independent follow-up review and owner acceptance (A9) | — | Closed by the owner on 2026-12-12 (§13.8) |
 
 **Owner-reported runs on 2026-12-04**
 
@@ -429,3 +429,17 @@ These totals include all 100 row-key cases, all 23 hand-off conformance cases an
 Pytest issued one warning about `record_property` with the `xunit2` JUnit format in `test_postgres_fetch_disconnect_preserves_committed_prefix`. That test passed and its `disconnect_failure_operation` property is present in the XML.
 
 The owner accepted the A5 qualification on 2026-12-10 (§13.6).
+
+### 13.8 A9 closure, 2026-12-12
+
+The statements in §13.6 and above describe their own dates. They remain as historical records.
+
+- **Linux CI.** PR #24 merged the prerequisite into `main` at `c65c3bb`. Its CI [run 48508157590](https://github.com/MianArslan09/DataXAi/actions/runs/48508157590) on `c31ccfe` passed `lint`, `test` and `docker-build`.
+- **Review 1 (Codex, CX-1).** No blocking defect was found. Codex made the Step C corrections, so this review is not independent.
+- **Review 2 (Claude, independent of the corrections).** Claude rebuilt the module as handed over on 2026-12-04. The three cases in the owner's before-fix log fail on the rebuild in the same way, which confirms it. Claude reviewed the diff and probed the merged code with pandas 2.3.3. All five corrections are correct, with no blocking defect. They add warnings only, never links. Claude wrote the 2026-12-04 module, so this review is independent of the Step C corrections only. The report is in `_local_archives/claude-reports/`, outside the repository.
+- **Known limits, accepted with the closure.** Some text that Python reads as a number, such as `1_7`, can produce an extra reading notice. The Volume 5 caller must not hold keys from a released chunk, so Gate 5.3 handles each chunk in a short-lived helper and measures the caller in T19.
+- **Owner decision.** On 2026-12-12 the owner closed A9 with the words:
+
+> Yes, close A9
+
+With A1–A9 met, `row-key-v1` is accepted with the A5 qualification, and no review item remains open.

@@ -362,3 +362,54 @@ Open items are the browser token renewal after 5 minutes, live worker-stop and R
 [PR #26](https://github.com/MianArslan09/DataXAi/pull/26) merged the accepted Volume 10a frontend at `756f766`. [PR #27](https://github.com/MianArslan09/DataXAi/pull/27) updates the dashboards, processing timeline and sealed receipt. See the [15 December checkpoint](docs/PROJECT_STATE.md#2026-12-15--sales-import-interface-and-single-business-scope) for the test evidence and pending live review.
 
 Keep API mode scoped to one configured business with multiple users. Preserve the Volume 10a upload, processing and read permissions. Business Assignments belongs to the historical demo only. The next proposed integration is Admin account management within this business. It needs separate approval. Multi-business support remains deferred.
+
+## 2026-12-12 — Volume 5 Gate 5.2 authorized
+
+PR #24 merged Gate 3, `row-key-v1` and SRS Draft 5 into `main` at `c65c3bb`. Its Linux CI passed (run 48508157590). The owner authorized Gate 5.2 on 2026-12-12 and made Claude responsible for Volume 5, with Codex assisting under a written work split. See the [dated record](docs/PROJECT_STATE.md#2026-12-12--pr-24-merged-and-volume-5-gate-52-authorized). Work happens on `feat/volume-5-validation-engine`. Gate 5.2 is limited to records, migration, registries, pinning, refusals, claims, leases, failure codes and reuse. Gates 5.3–5.6 each need separate authorization. The owner runs the tests and approves every Git action. On 2026-12-12 the owner closed A9 for `row-key-v1` after Codex's review and Claude's independent review of the Step C corrections (row-key proposal §13.8).
+
+## 2026-12-14 — Volume 5 Gate 5.2 accepted
+
+M Arslan Ahmad formally accepted Gate 5.2 on 2026-12-14. See the [acceptance and verification record](docs/PROJECT_STATE.md#2026-12-14--volume-5-gate-52-accepted). All 91 focused cases passed. The full Windows run included those cases and recorded 2,088 passes, 43 allowed skips and zero failures or errors. The Windows skip checker passed. These are owner-run results. Gate 5.2 Git integration and Linux CI are NOT VERIFIED here.
+
+The owner's 2026-12-13 decision assigns Codex the lead developer role for the rest of Volume 5 and supersedes the 2026-12-12 work split. M Arslan Ahmad remains the sole author. Use `D:\dataxai-volume-5-validation-engine` for this work. The owner runs all commands and tests, keeps logs in Downloads and approves each implementation step, dependency change and Git action separately.
+
+The owner authorized acceptance documentation and the [Gate 5.3 plan](docs/validation-gate-5.3-plan.md) only. Wait for explicit approval before implementing row checks. Keep validation in `apps/validation`. Preserve the two migrations, claim fencing, read-only ETL contract C8, input pins and completed-only readers. Build on the existing run services. Keep the 50,000-key limit across caller and iterator together. Gates 5.4–5.6 remain separately gated.
+
+## 2026-12-14 — Volume 5 Gate 5.3 remains open
+
+The owner subsequently approved implementation of 5.3.1 through 5.3.5 together and requested one combined owner-run verification. The [plan](docs/validation-gate-5.3-plan.md) remains open. Row checks and their tests are **IMPLEMENTED** and **NOT VERIFIED**. Keep the production row stage internal and preserve completed-only readers. The owner runs every check locally and keeps the evidence in Downloads. Review that evidence before recommending acceptance. This approval covers no Git action, dependency change or work on Gates 5.4–5.6.
+
+## 2026-12-15 — Volume 5 Gate 5.3 accepted
+
+M Arslan Ahmad, sole author and owner, formally accepted all five Gate 5.3 steps. The [acceptance record](docs/PROJECT_STATE.md#2026-12-15--volume-5-gate-53-accepted) supersedes the 2026-12-14 open-gate instructions. **IMPLEMENTED · TESTED · LOCALLY VERIFIED · POSTGRES VERIFIED** for row validation. The owner's corrected Windows run passed all 174 validation cases within 2,171 total passes, with 43 allowed skips and no failures or errors.
+
+The 2026-12-13 lead developer assignment remains in force for the rest of Volume 5. The lead developer is responsible for technical review, checking the owner's test evidence and reporting remaining risks. The owner accepted Gate 5.3 on that basis without requiring a separate reviewer. Record this as self-review. The owner runs all tests locally, keeps logs in Downloads and controls acceptance, dependencies and each Git action.
+
+Keep row-only completion restricted to the disposable database connection in the validation tests. Preserve the read-only ETL hand-off, claim fencing, completed-only readers and the 50,000-key limit. Gate 5.4 requires separate authorization, beginning with the D7 compatibility check. Gates 5.5–5.6 and Git integration remain separately gated.
+
+## 2026-12-16 — Volume 5 correction C1 and Gate 5.4 accepted
+
+M Arslan Ahmad formally accepted correction C1 and Gate 5.4 on 2026-12-16. The decision followed Claude's independent review, which found no blocking or important defects. See the [acceptance record](docs/PROJECT_STATE.md#2026-12-16--volume-5-correction-c1-and-gate-54-accepted).
+
+**IMPLEMENTED · TESTED · LOCALLY VERIFIED · POSTGRES VERIFIED** on Windows in the D7 environment:
+
+- 207 focused passes;
+- 2,205 full-suite passes, with 43 allowed skips and no failures;
+- 208 validation cases.
+
+Linux CI and the main working environment are NOT VERIFIED.
+
+This supersedes the 2026-12-15 instruction to keep row-only completion in a test switch. That switch is removed, and every completion now runs the dataset checks. New runs use `rules-v1.1`; keep `rules-v1` for history only. Keep `great-expectations==1.25.0` pinned. Great Expectations runs only in its isolated offline process and receives counts only. Preserve:
+
+- claim fencing;
+- the read-only ETL contract C8;
+- completed-only readers;
+- the 50,000-key limit.
+
+Codex remains lead developer, and Claude performs independent reviews. Before Gate 5.5:
+
+- decide which interpreter provides Great Expectations for the main working environment;
+- integrate Gates 5.2–5.4 into Git;
+- keep the E3 timing and memory measurements for Gate 5.5.
+
+Gates 5.5 and 5.6, each Git action and each dependency change need separate owner authorization.
