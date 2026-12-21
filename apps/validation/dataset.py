@@ -19,6 +19,56 @@ from .policy import CHECKS
 
 _GX = Path(__file__).resolve().with_name("_gx.py")
 _SCALE = Decimal("0.00000001")
+GX_VERSION = "1.25.0"
+_GX_TIMEOUT = 180
+# Read the installed version only; importing GX here would defeat the isolation.
+_GX_PROBE = (
+    "import importlib.metadata as m, sys\n"
+    "try:\n"
+    "    v = m.version('great-expectations')\n"
+    "except m.PackageNotFoundError:\n"
+    "    sys.exit(2)\n"
+    f"sys.exit(0 if v == {GX_VERSION!r} else 3)\n"
+)
+
+
+class GreatExpectationsFailed(RuntimeError):
+    """GX gave no complete decision. Only this class name is stored, never GX output."""
+
+
+class GreatExpectationsTimedOut(GreatExpectationsFailed):
+    """The isolated GX process did not answer in time."""
+
+
+def _private_env(directory):
+    env = {
+        name: os.environ[name]
+        for name in ("SYSTEMROOT", "WINDIR", "PATH", "TEMP", "TMP", "LANG")
+        if name in os.environ
+    }
+    # Give libraries a private home, including on Windows without USERPROFILE.
+    for name in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"):
+        env[name] = directory
+    return env
+
+
+def gx_unavailable():
+    """None when this interpreter provides the pinned GX, else a fixed reason code."""
+    with TemporaryDirectory(prefix="dataxai-gx-") as directory:
+        try:
+            job = subprocess.run(
+                [sys.executable, "-I", "-B", "-c", _GX_PROBE],
+                cwd=directory,
+                env=_private_env(directory),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=60,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return "GX_UNAVAILABLE"
+    return {0: None, 3: "GX_VERSION_MISMATCH"}.get(job.returncode, "GX_UNAVAILABLE")
 
 
 def _run_gx(bounds):
@@ -27,34 +77,32 @@ def _run_gx(bounds):
         type(n) is not int or n < 0 for triple in bounds for n in triple
     ):
         raise RowStageError()
-    env = {
-        name: os.environ[name]
-        for name in ("SYSTEMROOT", "WINDIR", "PATH", "TEMP", "TMP", "LANG")
-        if name in os.environ
-    }
     with TemporaryDirectory(prefix="dataxai-gx-") as directory:
-        # Give libraries a private home, including on Windows without USERPROFILE.
-        for name in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"):
-            env[name] = directory
-        job = subprocess.run(
-            [sys.executable, "-I", "-B", str(_GX)],
-            cwd=directory,
-            env=env,
-            input=json.dumps(bounds).encode("ascii"),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            timeout=180,
-            check=False,
-        )
+        try:
+            job = subprocess.run(
+                [sys.executable, "-I", "-B", str(_GX)],
+                cwd=directory,
+                env=_private_env(directory),
+                input=json.dumps(bounds).encode("ascii"),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                timeout=_GX_TIMEOUT,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            raise GreatExpectationsTimedOut() from None
     if job.returncode:
-        raise RuntimeError("GX could not evaluate the count limits.") from None
-    decisions = json.loads(job.stdout)
+        raise GreatExpectationsFailed() from None
+    try:
+        decisions = json.loads(job.stdout)
+    except ValueError:
+        raise GreatExpectationsFailed() from None
     if (
         type(decisions) is not list
         or len(decisions) != len(bounds)
         or any(type(item) is not bool for item in decisions)
     ):
-        raise RuntimeError("GX returned incomplete decisions.")
+        raise GreatExpectationsFailed()
     return tuple(decisions)
 
 

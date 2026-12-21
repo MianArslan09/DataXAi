@@ -4,8 +4,9 @@ from dataclasses import replace
 
 import pytest
 
+from etl.row_keys import RowKeyError
 from etl.tests.test_validation_handoff import CLEAN
-from validation import row_stage, runs
+from validation import dataset, row_stage, runs
 from validation.codes import FailureCode, RunStatus
 from validation.exceptions import RunFailed, ValidationRefused
 from validation.models import DatasetCheckResult, RowPolicyStatus, ValidationRun
@@ -25,6 +26,23 @@ def synthetic(monkeypatch):
     batch.ids = [record.pk for record in records]
     monkeypatch.setattr(row_stage, "read_batch", lambda proof, number: batch)
     return target.pk
+
+
+def test_gx_timeout_fails_the_run_with_its_class_name_and_publishes_nothing(monkeypatch):
+    pending = row_stage.stage_rows(synthetic(monkeypatch))
+
+    def slow(bounds):
+        raise dataset.GreatExpectationsTimedOut()
+
+    monkeypatch.setattr(dataset, "_run_gx", slow)
+    with pytest.raises(RunFailed) as caught:
+        finish(pending)
+    assert caught.value.code == FailureCode.INTERNAL_ERROR
+    run = ValidationRun.objects.get(pk=pending.run_id)
+    assert run.status == RunStatus.FAILED
+    assert run.failure_error_class == "GreatExpectationsTimedOut"
+    assert run.summary is None and not DatasetCheckResult.objects.filter(run=run).exists()
+    assert not runs.completed_policy_rows(run.pk).exists()
 
 
 def test_t7a_refusal_creates_no_run_or_report():
@@ -109,6 +127,26 @@ def test_error_during_one_sale_keeps_the_location_and_hides_the_value(monkeypatc
     assert report["failure_batch_number"] == 0 and report["failure_position"] == 1
     assert "private-synthetic-probe" not in str(report) + str(caught.value)
     assert not RowPolicyStatus.objects.filter(run_id=caught.value.run_id).exists()
+
+
+def test_m8_row_key_error_fails_as_handoff_reconciliation_and_publishes_nothing(monkeypatch):
+    """SRS §8.4: a row-key failure from the public ETL iterator is a hand-off failure."""
+    pk = synthetic(monkeypatch)
+
+    def keys_fail(*args, **kwargs):
+        raise RowKeyError()
+
+    monkeypatch.setattr(row_stage.writer, "write_batch", keys_fail)
+    with pytest.raises(RunFailed) as caught:
+        row_stage.stage_rows(pk)
+    assert caught.value.code == FailureCode.HANDOFF_RECONCILIATION_FAILED
+    run = ValidationRun.objects.get(pk=caught.value.run_id)
+    assert run.status == RunStatus.FAILED and run.failure_error_class is None
+    assert run.row_count is None and run.summary is None and run.summary_digest is None
+    report = row_stage.failure_report(run.pk)
+    assert report["failure_code"] == FailureCode.HANDOFF_RECONCILIATION_FAILED
+    assert runs.completed_run(run.pk) is None
+    assert not RowPolicyStatus.objects.filter(run_id=run.pk).exists()
 
 
 def test_internal_exception_leaves_no_customer_or_claim_in_the_report(monkeypatch, caplog):
