@@ -407,3 +407,26 @@ Codex remains lead developer, and Claude performs independent reviews. Before Ga
 - keep the E3 timing and memory measurements for Gate 5.5.
 
 Gates 5.5 and 5.6, each Git action and each dependency change need separate owner authorization.
+
+## 2026-12-20 — Gate 5.6 documentation and evidence review
+
+The owner authorized Gate 5.6 work while the corrected Windows verification was running. See the [dated checkpoint](docs/PROJECT_STATE.md#volume-5-evidence-review) and [evidence index](docs/validation-gate-5.6-plan.md). The 16 December prerequisites describe that earlier date. The Gate 5.5 worktree is `D:\dataxai-volume-5-gate-5.5`. PR #28 covered the earlier gates only.
+
+At the focused checkpoint, 343 owner-run tests passed including 320 validation cases. All three demo receipt checks matched. The historical full regression and original UCI figures must stay distinct from the corrected replay and full run. Record subsequent evidence in a dated entry. Keep archived evidence outside Git. The V2 launcher pins the correction files, including the Gate 5.5 plan. Preserve them during the run.
+
+Use the [operating guide](docs/validation-operating-guide.md) and [read contract](docs/validation-volume-6-handoff.md). Preserve the C8 read boundary, completed-only readers, version pins, the 50,000-key cap, claim fencing and the private finding values. No downstream module may infer warehouse readiness from a Volume 5 flag.
+
+M Arslan Ahmad remains sole author and decides acceptance and each Git action. The owner runs all tests and installation commands. Keep technical self-review separate from independent approval. Gate 5.6 documentation does not close Volume 5. Final evidence, the E3 decision, review, acceptance and integration remain open at this checkpoint. Leave existing roadmap work untouched without approval. Volume 6 requires a separate owner decision.
+
+## 2026-12-21 — Volume 5 final review recommendation accepted
+
+The owner's V2 run is **TESTED · LOCALLY VERIFIED · POSTGRES VERIFIED · UCI VERIFIED**:
+
+- 343 focused passes;
+- 2,641 full-suite passes out of 2,684 collected, with 0 failures, 0 errors and the 43 permitted Windows skips;
+- 321 validation cases, including the full T19 case;
+- the read-only R07 replay of 1,067,371 rows.
+
+See the [dated record](docs/PROJECT_STATE.md#2026-12-21--volume-5-v2-evidence-and-final-independent-review).
+
+The final independent review found no blocking defect. The owner accepted its recommendation on 2026-12-21, including E3 as a qualified memory upper bound. The new m8 row-key failure test is TESTED: its module passed 13 of 13 on Windows SQLite on 2026-12-21. The owner's candidate identity check matched, with no ETL change. **Volume 5 (Gates 5.1–5.6) is FORMALLY OWNER ACCEPTED on 2026-12-21** ("I accept Volume 5"), with the documented limitations m4, m6 and E3. Acceptance does not establish Git integration. Each Git action still needs separate owner authorization. Linux CI on the actual PR revision is NOT VERIFIED. Volume 6 remains closed.
