@@ -2438,3 +2438,80 @@ Eight minor items remain for later gates:
 4. Gates 5.5 and 5.6 each require separate authorization.
 
 At this record, Gates 5.2–5.4 are uncommitted on `feat/volume-5-validation-engine`, based on `c65c3bb`.
+
+<a id="volume-5-evidence-review"></a>
+## 2026-12-20 — Volume 5 evidence review and Gate 5.6 documentation
+
+M Arslan Ahmad authorized work across Gate 5.6 while running the Gate 5.5 corrections locally. This entry records progress. Earlier acceptance dates and owner decisions remain unchanged. The [evidence index](validation-gate-5.6-plan.md) identifies the runs, test names, numbers and outstanding decisions.
+
+### Baseline and original evidence
+
+The [Gate 5.5 plan](validation-gate-5.5-plan.md) records the PR #28 merge at `18a1228` for the earlier gates. The Gate 5.5 worktree began from `6bd6167`. Reconfirm the current base and PR records during separately approved integration. The 16 December environment description is historical. The subsequent Windows verification used the project interpreter with GX 1.25.0. No new environment change was required to write these records.
+
+- **TESTED · LOCALLY VERIFIED · POSTGRES VERIFIED** for the original Windows regression rerun. 2,595 passed including 275 validation tests, zero failures or errors and 43 allowed skips. The earlier list-grant failure did not recur in isolation or the rerun. The original cause remains unknown.
+- The three 73,432-row demo files matched their respective answer keys in nine categories each, for 27 successful comparisons. Each detected the planted extra finding. The variant has 854 findings, 626 hold entries and 199 unassessed results. All three have 341 confirmed staged copies.
+- **UCI VERIFIED** for the recorded 1,067,371-row import under the approved London profile and the original list change and reuse checks. The list v2 run recorded 1,061,357 demand passes, 5 held and 6,009 excluded. Each of those five holds was also classified as a non-product.
+- The owner set the local N4 ceiling at 2,700 seconds for comparable fresh, untraced list v2 validation. The recorded service time was 2,228.222 seconds. The 0.071-second repeat reused a completed result. The parent peak and independent GX probe must remain separate.
+
+### Corrections and current evidence
+
+The correction binds each demo to its sealed receipt before a claim, limits failure output to controlled codes, matches UCI profiles through the registry and instruments key production and lookup separately. It preserves previous evidence. The two original launcher attempts produced no test results. The former evidence path was missing and neither log included exception details. The updated V2 launcher locates the archived evidence.
+
+**TESTED · POSTGRES VERIFIED** for the corrected Windows focused scope on 20 December. The owner-run `gate55-corrections-20261220-221147-263005/focused-tests.xml` records 343 passes including 320 validation cases, with no failures, errors or skips. Dependency, PostgreSQL preflight, Ruff, Black, isort, Django and migration drift checks exited 0. Django reported `staticfiles.W004`. The three read-only demo binding checks matched. The separate UCI replay, full corrected regression, Windows skip checker and final integration are **NOT VERIFIED** at this checkpoint. Do not combine focused and full counts or apply old evidence to new files.
+
+### Gate 5.6 work and release boundaries
+
+- **IMPLEMENTED** for the [thesis evidence map](requirements-traceability.md), [operating guide](validation-operating-guide.md), [downstream contract](validation-volume-6-handoff.md), [SRS](validation-engine-srs.md) clarification and [acceptance index](validation-gate-5.6-plan.md). Earlier checkpoints are retained. No change to production code or migrations in this documentation pass.
+- The focused suite covers m1 active-command exit 3, m2 GX network refusal, m3 receipt pairings and m5 dependency and timeout handling. Keep m4 invalid internal totals and m6 missing typed stock codes visible as limitations. The dated checkpoint addresses m7. SRS §8.4 now documents m8, the existing row-key failure mapping.
+- Keep E3 open for the owner's decision. A read-only lookup against the completed index cannot recreate fresh-run encoding cost, locked recount cost or simultaneous parent and child peak memory.
+- This pass is technical self-review. Final independent review, owner acceptance, separate Git permissions, Linux CI and confirmation of integration remain distinct. No Volume 6 implementation, warehouse release or presentation workflow is authorized by this checkpoint.
+
+## 2026-12-21 — Volume 5 V2 evidence and final independent review
+
+This entry follows the 2026-12-20 checkpoint above. It records the V2 results that finished after that entry was written. The earlier text remains as the record of its date.
+
+### Corrected Windows evidence (V2, owner-run on 20 December)
+
+The evidence folder is `gate55-corrections-20261220-221147-263005`, outside Git.
+
+- **TESTED · LOCALLY VERIFIED · POSTGRES VERIFIED** for the corrected candidate:
+  - Quality, Django and migration-drift checks exited 0. `staticfiles.W004` remains, unrelated to validation.
+  - Focused tests: 343 collected, 343 passed, with no failures, errors or skips.
+  - Read-only demo receipt bindings: all three matched.
+- **Full Windows suite:**
+  - 2,684 collected, 2,641 passed, 0 failed, 0 errors and 43 skips.
+  - The 43 skips match `ci/allowed_skips_windows.txt` exactly. None is a validation case. The skip checker exited 0.
+  - 321 validation cases passed, including the full 130,000-row T19 case: at most 50,000 live keys, chunks of 50,000, 50,000, 20,000 and 10,000, and four lookups.
+- **UCI VERIFIED** for the supplemental read-only R07 replay of the completed list v2 run, under PostgreSQL REPEATABLE READ READ ONLY:
+  - 1,067,371 rows in 22 batches, a largest chunk of 50,000, 22 lookups and 22 releases. Every recomputed key was found among the stored first occurrences.
+  - Key production peaked at 9,385,425 bytes and lookup at 25,910,589 bytes. The process lifetime peak was 563,175,424 bytes over 1,316.4 seconds.
+  - This is replay over an existing index, not fresh validation. It is not compared with N4.
+
+The first overnight failure of `test_a_new_list_grant_preserves_the_old_request_and_its_digest` lasted 32,073.8 seconds and spanned the laptop's sleep. The most likely cause is the 180-second wall-clock GX limit expiring across that sleep. The run failed safely as `INTERNAL_ERROR`. The test passed in isolation, in the 2,595-pass rerun and in V2. The cause is not confirmed. The [operating guide](validation-operating-guide.md) now asks operators to keep the machine awake.
+
+### Final independent review and owner decisions
+
+Claude's final independent source and evidence review on 20 December found no blocking defect. Its important items were candidate identity, these dated records and the E3 decision. The owner accepted its recommendation on 21 December.
+
+- **E3 accepted as a qualified upper bound.** The fresh untraced parent peak of 825.79 MiB already includes batch encoding, key work, writes and the locked recount. The separate GX probe peaked at 205.59 MiB. Their sum, about 1.01 GiB, bounds the combined peak and is within the provisional 1.5 GB local memory ceiling. It is not a measured simultaneous peak:
+  - working set is not commit charge;
+  - PostgreSQL server memory is excluded;
+  - there is one observation on one machine.
+  
+  Separate per-step encoding and recount measurements are **DEFERRED**.
+- **m8 test added.** `test_m8_row_key_error_fails_as_handoff_reconciliation_and_publishes_nothing` in `apps/validation/tests/test_row_stage.py` covers the SRS §8.4 row-key failure path through the service. **IMPLEMENTED · TESTED · LOCALLY VERIFIED** on 21 December: the whole `test_row_stage.py` module ran on Windows under the SQLite test settings, 13 of 13 passed, and Ruff, Black and isort were clean. It is not yet included in a full suite run or in Linux CI.
+- **Accepted limitations remain visible:** m4 (invalid internal totals leave the run to its lease) and m6.
+- **Candidate identity confirmed on 21 December.** The owner's read-only check (`dataxai-v5-identity-20261221-080734.txt`, outside Git) shows:
+  - branch `feat/volume-5-gate-5.5-verification` at HEAD `6bd6167`, with no change under `apps/etl/`;
+  - no change to the validation engine modules, models or migrations against `6bd6167`, apart from `dataset.py` and the command;
+  - 12 of the 13 files pinned by the V2 launcher match their pinned SHA-256. The thirteenth, the Gate 5.5 plan, carries this dated update;
+  - `dataset.py`, `validate_ingestion.py`, `test_dataset.py` and `test_validation_command.py` match the hashes logged by the original Gate 5.5 launcher;
+  - `test_row_stage.py` differs only by the new m8 test.
+- **Volume 5 FORMALLY OWNER ACCEPTED on 2026-12-21.** M Arslan Ahmad's words: "I accept Volume 5". This covers Gates 5.5 and 5.6 and the complete Validation Engine, Gates 5.1–5.6, with the limitations recorded above:
+  - m4 and m6;
+  - E3 as an upper bound, with the per-step measurements DEFERRED;
+  - the unconfirmed cause of the overnight failure.
+  
+  Acceptance does not establish a commit, push, PR, merge or Linux CI result.
+- **Integration:** use separate technical and documentation commits. Linux CI and its skip checker on the actual PR revision remain **NOT VERIFIED**. Keep evidence, launchers, logs and review archives outside Git. Volume 6 remains closed.
+

@@ -9,9 +9,12 @@ from uuid import UUID
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
-from validation import runs, service
+from validation import dataset, runs, service
 from validation.codes import RunStatus
 from validation.exceptions import ValidationRefused
+
+# Distinct from 1 (refused or failed) so that a script never mistakes "in progress" for success.
+IN_PROGRESS_EXIT = 3
 
 
 def _destination(name):
@@ -57,6 +60,13 @@ class Command(BaseCommand):
             raise CommandError("Specify the list profile and version together.")
         try:
             target = _destination(options["report"])
+            unavailable = dataset.gx_unavailable()
+            if unavailable:
+                # Before any claim: a missing dependency must not cost a full row pass.
+                raise CommandError(
+                    f"{unavailable}: Great Expectations {dataset.GX_VERSION} is required "
+                    "by this interpreter. No run was started."
+                )
             report = service.validate_ingestion(
                 options["ingestion_id"],
                 non_product_list=None if name is None else (name, version),
@@ -65,7 +75,7 @@ class Command(BaseCommand):
                 contract_version=options["contract_version"],
             )
             if report["status"] == runs.IN_PROGRESS:
-                return f"IN_PROGRESS {report['run_id']}"
+                raise CommandError(f"IN_PROGRESS {report['run_id']}", returncode=IN_PROGRESS_EXIT)
             _write_report(target, report)
         except ValidationRefused as exc:
             raise CommandError(exc.code.value) from None

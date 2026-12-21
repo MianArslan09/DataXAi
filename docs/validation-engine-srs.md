@@ -5,7 +5,7 @@
 | Author | M Arslan Ahmad (project owner) |
 | Version | Draft 5 |
 | Date | 2026-12-10 |
-| Status | **Draft 5 accepted at Gate 5.1 on 2026-12-10. Gate 5.2 accepted on 2026-12-14. [Gate 5.3 accepted on 2026-12-15](PROJECT_STATE.md#2026-12-15--volume-5-gate-53-accepted). [Correction C1 and Gate 5.4 accepted on 2026-12-16](PROJECT_STATE.md#2026-12-16--volume-5-correction-c1-and-gate-54-accepted).** D1–D17 and both prerequisites remain approved. Gates 5.5 and 5.6 remain gated (§16). |
+| Status | **Draft 5 accepted at Gate 5.1 on 2026-12-10. Gate 5.2 accepted on 2026-12-14. [Gate 5.3 accepted on 2026-12-15](PROJECT_STATE.md#2026-12-15--volume-5-gate-53-accepted). [Correction C1 and Gate 5.4 accepted on 2026-12-16](PROJECT_STATE.md#2026-12-16--volume-5-correction-c1-and-gate-54-accepted). [Gates 5.5 and 5.6 and Volume 5 accepted on 2026-12-21](PROJECT_STATE.md#2026-12-21--volume-5-v2-evidence-and-final-independent-review).** D1–D17 and both prerequisites remain approved. See [Gate 5.6 evidence](validation-gate-5.6-plan.md) for the real-file checks and remaining decisions (§16). |
 | Code baseline | `main` at `c65c3bb` (PR #24, 2026-12-10), which integrates Gate 3, the row-key prerequisite and this specification; Linux CI passed. Earlier baseline: Volume 4 merge `1c006e5` (PR #23). |
 | Depends on | [ETL hand-off](etl-validation-handoff.md) `etl-validation-handoff-v1` and [row keys](etl-row-key-proposal.md#136-owner-decisions) `row-key-v1`, both accepted on 2026-12-10 with the Excel precision qualification (§3.3). |
 | Rules it applies | `docs/etl-loading-policies.md` (accepted 2026-12-02, amended with Gate 4 on 2026-12-03); `docs/etl-source-profiles.md`; `docs/etl-row-conversion-outcomes.md` (Gate 4) |
@@ -350,7 +350,7 @@ Every field finding, not-assessed result and possible duplicate records:
 
 The original file location follows from these: for CSV, data row = `batch_number × batch_size + position`; for XLSX, the sheet and row (presentation spec §7). The sealed proof's snapshot digest identifies the exact original file.
 
-## 8. Data model and run lifecycle (proposed, `apps/validation`)
+## 8. Data model and run lifecycle (`apps/validation`)
 
 ### 8.1 Records
 
@@ -421,7 +421,7 @@ The caller gets the refusal code. No `ValidationRun` and no other record is crea
 | Failure code | Cause |
 | --- | --- |
 | `EVIDENCE_SCHEMA_UNEXPECTED` | A row's stored evidence does not match the schema the bound version requires (P4) |
-| `HANDOFF_RECONCILIATION_FAILED` | DS01 fails: a missing or repeated position, a missing result, a row count that differs from the receipt, or conversion issues that differ from the G3-1 path |
+| `HANDOFF_RECONCILIATION_FAILED` | Reconciliation fails because a position or result is missing or repeated, counts or evidence disagree, or a duplicate link is inconsistent. The row stage also uses this code when it cannot compute a row key from staged input (`RowKeyError`). No final counts are published. |
 | `REGISTRY_DIGEST_CHANGED` | A pinned registry entry's digest changed during the run |
 | `LEASE_EXPIRED` | The run's lease expired and another request took over (below) |
 | `INTERNAL_ERROR` | Any other error; the exception class is recorded, never a raw value |
@@ -504,7 +504,7 @@ A refused request produces no run and no report; the caller receives the refusal
 | N1 | **Read-only on ETL.** No write to staging, attempts, results or proofs (C9). Tests compare row counts and fingerprints before and after. |
 | N2 | **Deterministic.** The same import with the same pinned inputs gives identical results and summary digest. The digest excludes run ids and times. |
 | N3 | **R07 uses at most 50,000 keys at a time.** Use `iter_row_keys` with `DUPLICATE_KEY_CHUNK` bounded by `MAX_KEYS_PER_CHUNK`. For each chunk, look up earlier first occurrences and their marks for the current run in one query. Resolve additional matches within the chunk in position order. A partial unique index on (run, `duplicate_key`) where `duplicate_of` is null enforces one first occurrence. Persist results before advancing. Drop all caller-held key references and lookup structures at the boundary. Advancing, exhausting or closing the iterator releases the chunk’s keys. Reading released keys raises `RowKeyError`. Only the chunk’s positions and readings remain accessible. The cap applies to duplicate keys. C2 still materializes one source batch. Record peak traced memory for R07 and process peak memory in the UCI run. |
-| N4 | **Speed is measured, not assumed.** The UCI run's time is recorded, and the owner sets a target after the first measurement. |
+| N4 | **Speed is measured, not assumed.** On 2026-12-20 the owner set a provisional local ceiling of 2,700 seconds for one fresh, untraced list v2 service call on the same sealed UCI workbook under comparable conditions. Exclude ingestion, tracing, comparisons and reuse. |
 | N5 | **Privacy.** Customer identifiers are counted, never printed in logs or reports. Raw values are stored only in the database findings. |
 | N6 | **No validation logic in `apps/etl`** (AGENTS.md). Any ETL change the hand-off needs is a separately authorized prerequisite (§3.3), not Volume 5 or Gate 3 work. |
 
@@ -589,7 +589,7 @@ The classification counts include held rows (§4.2 rule 3), so they are compared
 
 | ID | How |
 | --- | --- |
-| FR-08 | Every run records its pinned inputs, including the rules version. The link to a submission comes in Volume 10a. |
+| FR-08 | Every run records its pinned inputs, including the rules version. Volume 10a records submission execution. A direct submission-to-validation link still needs integration evidence. |
 | FR-11 | `rules-v1.1`, the source profiles, the non-product lists and the thresholds are versioned and digested. Manager editing of rules comes later (Volumes 6, 7 and 10). |
 | FR-12 | Every failed rule is recorded with its original input value, against its row and field. |
 | FR-13, rules part | Affected, assessed and not-assessed rows per check, and field findings per field |
@@ -625,7 +625,7 @@ The owner approved D1–D14, D16 and D17 on 2026-12-03. The owner approved D15(a
 
 The owner accepted the Volume 4 prerequisites on 2026-12-10. PR #24 integrated them at `c65c3bb` and its Linux CI passed. The owner closed [row-key review A9](etl-row-key-proposal.md#138-a9-closure-2026-12-12) on 2026-12-12. See the [integration record](PROJECT_STATE.md#2026-12-12--pr-24-merged-and-volume-5-gate-52-authorized). The 2026-12-15 update recorded gate progress only. On 2026-12-16 the owner approved D7, the C1 version change and the GX 1.25.0 pin. The owner runs all tests locally and authorizes each gate and Git action separately.
 
-| Gate | Content | State (2026-12-16) |
+| Gate | Content | State (2026-12-20) |
 | --- | --- | --- |
 | 4.9 Gate 3 | Written contract `etl-validation-handoff-v1`, C1–C11, P1–P7 and D15(a) | Owner accepted 2026-12-10. All 23 conformance cases passed in the Windows run. |
 | G3-4 prerequisite | Read-only `row-key-v1` with the eight differences in §13.2 of its proposal | Owner accepted 2026-12-10 with the A5 Excel precision qualification. Linux CI passed with PR #24. The owner closed A9 on 2026-12-12 after two reviews, one independent of the corrections (proposal §13.8). |
@@ -633,16 +633,16 @@ The owner accepted the Volume 4 prerequisites on 2026-12-10. PR #24 integrated t
 | 5.2 | Validation records, reversible migrations, registries, input pinning, pre-run refusals, claim and lease handling, failure codes and reuse | [Owner accepted 2026-12-14](PROJECT_STATE.md#2026-12-14--volume-5-gate-52-accepted). All 91 focused cases passed. The Windows regression and skip checker passed. |
 | 5.3 | Row checks R01–R06, classifications, not-assessed handling, possible duplicates (R07), policy status and buckets | [Owner accepted 2026-12-15](PROJECT_STATE.md#2026-12-15--volume-5-gate-53-accepted) after review of [all five steps](validation-gate-5.3-plan.md). All 174 validation cases passed, including T19. That evidence covers the row stage only. |
 | 5.4 | Dataset checks, completion and external reporting with Great Expectations 1.25.0 | [Owner accepted 2026-12-16](PROJECT_STATE.md#2026-12-16--volume-5-correction-c1-and-gate-54-accepted) together with correction C1 (`rules-v1.1`), after an independent review of the [plan's](validation-gate-5.4-plan.md) implementation. The Windows run in the D7 environment passed 207 focused cases and 2,205 full-suite cases, with 43 allowed skips. Linux CI was not verified at acceptance. |
-| 5.5 | Owner-run demo row-by-row and UCI verification scripts and evidence | Gated |
-| 5.6 | Documentation, traceability update and acceptance | Gated |
+| 5.5 | Owner-run demo and UCI verification | [Original evidence and corrections](validation-gate-5.5-plan.md). The Windows results predate the corrections. See the [evidence index](validation-gate-5.6-plan.md) for remaining checks and decisions. [Owner accepted 2026-12-21](PROJECT_STATE.md#2026-12-21--volume-5-v2-evidence-and-final-independent-review) on the corrected V2 evidence: 2,641 full-suite passes with 43 allowed skips, and the R07 replay. |
+| 5.6 | Documentation, traceability update and acceptance | [Operating guide](validation-operating-guide.md), [handoff](validation-volume-6-handoff.md) and [traceability](requirements-traceability.md) prepared. Owner accepted 2026-12-21 with Volume 5 as a whole. Git integration and Linux CI require separate owner decisions. |
 
 ## 17. Risks
 
 | Risk | Mitigation |
 | --- | --- |
-| Great Expectations does not fit the project's pandas or numpy | The owner’s isolated D7 trial established compatibility for GX 1.25.0. Verify dataset behavior and the application environment separately. |
-| Over a million policy-status rows slow down UCI runs | Bulk inserts per chunk, and N4 measurement. D5 can be revisited with evidence. |
-| The duplicate key index grows with the import (about 1.07 million keys for UCI) | The keys live in the database, not memory (N3); the index cost is part of the N4 measurement. |
+| Great Expectations does not fit the project's pandas or numpy | D7 and subsequent owner-run Windows evidence cover GX 1.25.0. The command checks the installed version. Worker execution inside Docker remains NOT VERIFIED. |
+| Over a million policy-status rows slow down UCI runs | The original untraced service took 2,228.222 seconds on 1,067,371 rows. Use N4 for comparable local runs. One observation cannot establish a production guarantee. |
+| The duplicate key index grows with the import (about 1.07 million keys for UCI) | The full index is in PostgreSQL. The current chunk and lookup results occupy memory. Keep the N3 cap and account for one source batch separately. |
 | A configured source batch much larger than 50,000 rows raises Volume 5's memory | The duplicate step stays capped at 50,000 keys (N3, T19). The rest of the process holds one whole source batch, as Volume 4 loads it (C2); the UCI run records the process's peak memory. |
 | Possible duplicates swamp UCI's report | They are not faults, hold nothing and have their own section (D4). |
 | Batch inference changes an identifier before staging, or two source spellings become indistinguishable | Confirm only equality under the staged key rule. Record the marks from both rows, surface reading and precision notices, and keep both sales (§5.4, §9.2). |
@@ -650,3 +650,13 @@ The owner accepted the Volume 4 prerequisites on 2026-12-10. PR #24 integrated t
 | The demo's clean rows may contain natural exact repeats, which R07 would report beyond the manifest's `DUPLICATE_ROW` events | Checked on 2026-12-03 with a database-free scan of `pk_presentation_v1.csv`: 341 later copies, exactly the manifest's 341 `DUPLICATE_ROW` rows, and no natural repeats; 2,210 blank customer IDs. T9 still reports any extra entry. |
 | The hand-off contract changes after Volume 5 starts | Every run pins the contract version; a change is a new version (C11) and a new `input_digest`. |
 | A lease that is too short marks a slow but live run as failed | The lease is renewed per write chunk; the old worker's writes are refused, so the worst case is a wasted run, never a mixed result. |
+
+### 17.1 Review decisions still needed · 2026-12-20
+
+| Risk | Action and owner |
+| --- | --- |
+| The original trace includes broad writes. A completed-index replay cannot reconstruct the fresh write path. | The owner decides whether to accept separately scoped measurements for E3 or authorize a fresh isolated profile. Never combine independent process peaks. See [the measurement limits](validation-gate-5.6-plan.md#measurement-limits). |
+| A caller supplies invalid completion totals (m4). | The engine rejects them. A still-running claim may need lease expiry and takeover. Operators retry through the service. |
+| A missing typed code could stringify to a marker (m6). | The existing raw R04 check blocks X01 for blank stock. Preserve the blocker and spelling tests when changing converters or lists. |
+| A list-grant regression failed once and then passed. | Record recurrence and timing in the owner run. The original cause remains unknown. Do not change timeouts without a diagnosis. |
+| Operational warnings or local-only results could be mistaken for deployment evidence. | Record the static-files warning separately. Review Linux CI for the actual integration revision. Verify the deployed worker separately if that scope is requested. |

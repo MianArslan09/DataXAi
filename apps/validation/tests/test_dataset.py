@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+import sys
 from decimal import Decimal, localcontext
 from types import SimpleNamespace
 
@@ -105,6 +106,81 @@ def test_gx_fails_closed_on_bad_output(monkeypatch, status, payload):
         return SimpleNamespace(returncode=status, stdout=payload)
 
     monkeypatch.setattr(dataset.subprocess, "run", broken)
-    with pytest.raises((RuntimeError, ValueError)) as caught:
+    with pytest.raises(dataset.GreatExpectationsFailed) as caught:
         dataset.assess(Totals().summary(), EMPTY, LIMITS)
     assert "private-probe" not in str(caught.value)
+
+
+def test_ds01_pairs_each_count_with_its_own_receipt_field():
+    # Four different values: any crossed pairing changes a triple (review m3).
+    counts = {"rows": 5, "batches": 2, "safe": 4, "unresolved": 1}
+    proof = SimpleNamespace(staged_rows=50, staged_batches=20, safe_rows=40, unresolved_rows=10)
+    assert dataset._receipt_bounds(counts, proof) == (
+        (5, 50, 50),
+        (2, 20, 20),
+        (4, 40, 40),
+        (1, 10, 10),
+    )
+
+
+def test_gx_timeout_is_a_named_failure_without_output(monkeypatch):
+    def slow(command, **kwargs):
+        raise subprocess.TimeoutExpired(command, kwargs["timeout"], output=b"private-probe")
+
+    monkeypatch.setattr(dataset.subprocess, "run", slow)
+    with pytest.raises(dataset.GreatExpectationsTimedOut) as caught:
+        dataset.assess(Totals().summary(), EMPTY, LIMITS)
+    assert isinstance(caught.value, dataset.GreatExpectationsFailed)
+    assert "private-probe" not in str(caught.value) and caught.value.__cause__ is None
+
+
+@pytest.mark.parametrize(
+    "probe, expected",
+    [
+        (None, None),
+        ("import sys; sys.exit(3)", "GX_VERSION_MISMATCH"),
+        ("import sys; sys.exit(2)", "GX_UNAVAILABLE"),
+        ("import sys; sys.exit(9)", "GX_UNAVAILABLE"),
+    ],
+)
+def test_gx_probe_reports_only_fixed_reasons(monkeypatch, probe, expected):
+    if probe is not None:
+        monkeypatch.setattr(dataset, "_GX_PROBE", probe)
+    assert dataset.gx_unavailable() == expected
+
+
+# Loads the real child module in a fresh interpreter. Its audit hook cannot be removed,
+# so it must never run inside the test process.
+_OFFLINE_DRIVER = r"""
+import importlib.util, os, socket, sys
+spec = importlib.util.spec_from_file_location("gx_child", sys.argv[1])
+child = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(child)
+
+def fake(bounds):
+    flags = (os.environ.get("GX_ANALYTICS_ENABLED"), os.environ.get("GE_USAGE_STATS"))
+    if flags != ("False", "false"):
+        sys.exit(7)
+    if sys.argv[2] == "network":
+        try:
+            socket.getaddrinfo("example.invalid", 443)
+        except Exception:
+            pass  # A library that swallows the refusal must still fail the run.
+    return [True for _ in bounds]
+
+child._validate = fake
+child.main()
+"""
+
+
+@pytest.mark.parametrize("mode, code, output", [("control", 0, b"[true]"), ("network", 1, b"")])
+def test_gx_child_disables_analytics_and_refuses_network(tmp_path, mode, code, output):
+    job = subprocess.run(
+        [sys.executable, "-I", "-B", "-c", _OFFLINE_DRIVER, str(dataset._GX), mode],
+        cwd=tmp_path,
+        input=json.dumps([[0, 0, 0]]).encode("ascii"),
+        capture_output=True,
+        timeout=120,
+        check=False,
+    )
+    assert (job.returncode, job.stdout.strip()) == (code, output)
