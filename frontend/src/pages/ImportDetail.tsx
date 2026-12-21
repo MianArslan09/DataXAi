@@ -1,54 +1,365 @@
 import { useEffect, useRef, useState } from 'react'
+import {
+  Activity,
+  AlertTriangle,
+  Check,
+  CircleAlert,
+  CircleCheck,
+  Clock3,
+  Database,
+  FileCheck2,
+  Inbox,
+  Layers,
+  LoaderCircle,
+  Play,
+  RefreshCw,
+  Workflow,
+} from 'lucide-react'
 import { Badge, Busy, Card, Notice, Table } from '../components/ui'
+import { FileIcon, ImportTime, Reference, formatName, statusLabels } from '../components/ImportUI'
 import { ApiError } from '../services/apiClient'
+import { number } from '../services/contracts'
 import {
   executionEvidence,
-  stages,
   type ExecutionResponse,
   type ReceiptResponse,
   type SubmissionApi,
   type SubmissionResponse,
 } from '../services/submissions'
 
+function SubmissionSummary({
+  submission,
+  run,
+}: {
+  submission: SubmissionResponse
+  run?: ExecutionResponse | null
+}) {
+  return (
+    <Card className="import-summary">
+      <div className="file-cell">
+        <FileIcon kind={submission.source_kind} />
+        <div>
+          <h2>{submission.original_filename}</h2>
+          <small>
+            {formatName(submission.source_kind)} · Submitted by {submission.submitted_by.username} ·{' '}
+            <ImportTime value={submission.created_at} />
+          </small>
+        </div>
+      </div>
+      <div>
+        <small>Submission</small>
+        <Reference label="submission reference" value={submission.id} />
+      </div>
+      <div aria-live="polite">
+        {run !== null && <Badge>{statusLabels[run?.state ?? submission.processing_state]}</Badge>}
+      </div>
+    </Card>
+  )
+}
+
 function SealedReceipt({ receipt, filename }: { receipt: ReceiptResponse; filename: string }) {
   const counts = receipt.counts
+  const measures = [
+    {
+      label: 'Rows received',
+      value: counts.source_rows,
+      icon: Inbox,
+      note: 'Read from the sales file',
+      tone: 'blue',
+    },
+    {
+      label: 'Rows staged',
+      value: counts.staged_rows,
+      icon: Database,
+      note: 'Saved to staging',
+      tone: 'violet',
+    },
+    {
+      label: 'Interpreted (SAFE)',
+      value: counts.safe_rows,
+      icon: CircleCheck,
+      note: 'Values and dates interpreted',
+      tone: 'teal',
+    },
+    {
+      label: 'UNRESOLVED',
+      value: counts.unresolved_rows,
+      icon: CircleAlert,
+      note: 'Conversion or date issues',
+      tone: 'sand',
+    },
+  ]
   return (
-    <Card title="Sealed import receipt">
-      <div className="padded">
-        <dl className="details">
-          <dt>Receipt reference</dt>
-          <dd>{receipt.receipt_digest}</dd>
-          <dt>Sealed at (UTC)</dt>
-          <dd>{receipt.sealed_at}</dd>
-          <dt>Sales file</dt>
-          <dd>{filename}</dd>
-          <dt>Total source batches</dt>
-          <dd>{counts.source_batches}</dd>
-          <dt>Interpretation version</dt>
-          <dd>{receipt.transformation_version}</dd>
-        </dl>
+    <Card
+      title="Sealed import receipt"
+      icon={FileCheck2}
+      className="sealed-receipt"
+      action={<Reference label="receipt reference" value={receipt.receipt_digest} />}
+    >
+      <div className="receipt-body">
+        <div className="receipt-meta">
+          <strong>{filename}</strong>
+          <span>
+            Sealed <ImportTime value={receipt.sealed_at} />
+          </span>
+          <span>
+            {number(counts.source_batches)} {counts.source_batches === 1 ? 'batch' : 'batches'}
+          </span>
+        </div>
+        <table className="receipt-tiles" aria-label="Sealed receipt row counts" role="table">
+          <thead className="import-sr-only" role="rowgroup">
+            <tr role="row">
+              <th>Measure</th>
+              <th>Rows</th>
+              <th>Meaning</th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            {measures.map(({ label, value, note, icon: Icon, tone }) => (
+              <tr key={label} role="row">
+                <th scope="row" role="rowheader">
+                  {label}
+                  <span className={'icon-box ' + tone}>
+                    <Icon size={17} aria-hidden="true" />
+                  </span>
+                </th>
+                <td role="cell">{number(value)}</td>
+                <td role="cell">{note}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {counts.staged_rows > 0 && (
+          <div className="outcome-strip" aria-hidden="true">
+            <span style={{ flexGrow: counts.safe_rows }} />
+            <span style={{ flexGrow: counts.unresolved_rows }} />
+          </div>
+        )}
+        <div className="receipt-key">
+          <span>
+            <i />
+            SAFE rows completed interpretation. Validation is a separate step.
+          </span>
+          <span>
+            <i />
+            Unresolved rows stay in staging for investigation.
+          </span>
+        </div>
       </div>
-      <Table
-        headers={['Receipt measure', 'Rows', 'Meaning']}
-        rows={[
-          [
-            'Rows received',
-            counts.source_rows,
-            'Data rows read from the source, excluding headers.',
-          ],
-          ['Rows saved to staging', counts.staged_rows, 'Source rows retained in staging.'],
-          [
-            'Interpreted (SAFE)',
-            counts.safe_rows,
-            'Values converted and dates interpreted. Validation and warehouse loading are separate stages.',
-          ],
-          [
-            'UNRESOLVED',
-            counts.unresolved_rows,
-            'Rows retained in staging with an unresolved conversion or date issue.',
-          ],
-        ]}
-      />
+    </Card>
+  )
+}
+
+function Timeline({
+  submission,
+  run,
+  receipt,
+}: {
+  submission: SubmissionResponse
+  run?: ExecutionResponse | null
+  receipt?: ReceiptResponse | null
+}) {
+  const stopped = run?.state === 'FAILED' || run?.state === 'INTERRUPTED'
+  const waiting = run?.state === 'QUEUED'
+  const running = run?.state === 'RUNNING'
+  const steps = [
+    { label: 'File registered', time: submission.created_at, done: true },
+    { label: 'Processing requested', time: run?.requested_at, done: !!run },
+    {
+      label: 'Worker queue',
+      done: !!run?.started_at || !!receipt,
+      current: waiting,
+      hint: waiting ? 'Waiting for a worker' : undefined,
+    },
+    {
+      label: 'Processing started',
+      time: run?.started_at,
+      done: !!receipt || run?.state === 'SUCCEEDED' || (stopped && !!run?.started_at),
+      current: running,
+    },
+    {
+      label: stopped ? 'Processing stopped' : receipt ? 'Receipt sealed' : 'Receipt pending',
+      time: stopped ? run.finished_at : receipt?.sealed_at,
+      done: !!receipt,
+      stopped,
+    },
+  ]
+  return (
+    <Card title="Processing timeline" icon={Clock3} className="import-timeline">
+      <ol className="timeline">
+        {steps.map((step, i) => {
+          const state = step.stopped
+            ? 'stopped'
+            : step.done
+              ? 'reached'
+              : step.current
+                ? 'current'
+                : 'pending'
+          return (
+            <li key={step.label} className={state} aria-current={step.current ? 'step' : undefined}>
+              <i aria-hidden="true">
+                {step.stopped ? (
+                  <CircleAlert size={16} />
+                ) : step.done ? (
+                  <Check size={15} />
+                ) : step.current ? (
+                  <LoaderCircle className="spin" size={16} />
+                ) : (
+                  i + 1
+                )}
+              </i>
+              <div>
+                <b>{step.label}</b>
+                {step.time ? (
+                  <small>
+                    <ImportTime value={step.time} precision="seconds" />
+                  </small>
+                ) : step.hint ? (
+                  <small>{step.hint}</small>
+                ) : (
+                  <span className="import-sr-only">
+                    {step.done
+                      ? 'Complete'
+                      : stopped
+                        ? 'Incomplete'
+                        : step.current
+                          ? 'In progress'
+                          : 'Pending'}
+                  </span>
+                )}
+              </div>
+            </li>
+          )
+        })}
+      </ol>
+    </Card>
+  )
+}
+
+const phaseLabels: Record<ExecutionResponse['progress']['phase'], string> = {
+  WAITING: 'Waiting for an available worker',
+  BINDING: 'Preparing the uploaded file',
+  PROCESSING: 'Staging and interpreting sales rows',
+  SEALED: 'Interpretation complete',
+  STOPPED: 'Processing stopped',
+}
+
+function RunDetails({
+  run,
+  receipt,
+  submission,
+}: {
+  run: ExecutionResponse
+  receipt: ReceiptResponse | null
+  submission: SubmissionResponse
+}) {
+  const active = run.state === 'QUEUED' || run.state === 'RUNNING'
+  const { progress } = run
+  return (
+    <Card
+      title="Execution status"
+      icon={Workflow}
+      action={<Reference label="processing request" value={run.id} />}
+    >
+      <div className="padded import-run">
+        <div className={progress.phase === 'STOPPED' ? 'phase-label stopped' : 'phase-label'}>
+          <Activity size={18} />
+          <strong>{phaseLabels[progress.phase]}</strong>
+        </div>
+        {active && <progress aria-label="Processing in progress" />}
+        <div className="import-stats">
+          <div>
+            <small>Rows saved to staging</small>
+            <strong>{number(progress.rows_staged)}</strong>
+          </div>
+          <div>
+            <small>Staged batches</small>
+            <strong>{number(progress.batches_staged)}</strong>
+          </div>
+          <div>
+            <small>Interpreted batches</small>
+            <strong>{number(progress.batches_interpreted)}</strong>
+          </div>
+        </div>
+        {run.stale && (
+          <div className="worker-warning" role="status">
+            <AlertTriangle size={17} />
+            <span>
+              Worker not responding. Last heartbeat <ImportTime value={run.heartbeat_at} />
+            </span>
+          </div>
+        )}
+        {run.failure && <Notice error>{run.failure.message}</Notice>}
+        {!run.receipt_available && (
+          <p className="muted">
+            {active
+              ? 'Final row counts are available once the receipt is sealed.'
+              : 'No sealed receipt is available for this execution.'}
+          </p>
+        )}
+        <details>
+          <summary>Technical details</summary>
+          <dl className="details">
+            <dt>Submission reference</dt>
+            <dd>{submission.id}</dd>
+            <dt>Processing request</dt>
+            <dd>{run.id}</dd>
+            <dt>Requested by</dt>
+            <dd>{run.requested_by.username}</dd>
+            <dt>ETL ingestion ID</dt>
+            <dd>{run.ingestion_id}</dd>
+            <dt>Import profile</dt>
+            <dd>
+              {run.profile === 'pk-presentation' ? 'Pakistan retail presentation' : run.profile}
+            </dd>
+            <dt>Interpretation version</dt>
+            <dd>{run.transformation_version}</dd>
+            {receipt && (
+              <>
+                <dt>Receipt reference</dt>
+                <dd>{receipt.receipt_digest}</dd>
+              </>
+            )}
+            {run.failure && (
+              <>
+                <dt>Failure category</dt>
+                <dd>{run.failure.category}</dd>
+                <dt>Failure code</dt>
+                <dd>{run.failure.code}</dd>
+              </>
+            )}
+          </dl>
+        </details>
+      </div>
+    </Card>
+  )
+}
+
+function BatchEvidence({ run, filename }: { run: ExecutionResponse; filename: string }) {
+  return (
+    <Card className="import-batches">
+      <details>
+        <summary>
+          <Layers size={17} />
+          Batch evidence
+        </summary>
+        <div className="import-table">
+          <Table
+            headers={['Batch', 'Source or worksheet', 'Rows', 'Staged', 'Interpretation completed']}
+            rows={run.progress.batches.map((b) => [
+              number(b.batch_number),
+              b.sheet ?? filename,
+              number(b.rows),
+              <ImportTime value={b.staged_at} />,
+              b.interpreted && b.interpreted_at ? (
+                <ImportTime value={b.interpreted_at} />
+              ) : (
+                'Unavailable'
+              ),
+            ])}
+          />
+        </div>
+      </details>
     </Card>
   )
 }
@@ -118,88 +429,41 @@ function ExecutionStatus({
   }, [api, executionId, submissionId, accepted, refresh])
 
   return (
-    <>
-      <Card title="Execution status">
-        <div className="padded stack">
-          {error && <Notice error>{error}</Notice>}
-          {!error && !run && <Busy>Reading execution status</Busy>}
-          {run && (
-            <>
-              <div className="action-row">
-                <Badge>{stages[run.state]}</Badge>
-                <span>{run.progress.phase}</span>
-              </div>
-              <dl className="details">
-                <dt>Processing request</dt>
-                <dd>{run.id}</dd>
-                <dt>Requested by</dt>
-                <dd>{run.requested_by.username}</dd>
-                <dt>Rows saved to staging</dt>
-                <dd>{run.progress.rows_staged}</dd>
-                <dt>Staged batches</dt>
-                <dd>{run.progress.batches_staged}</dd>
-                <dt>Interpreted batches</dt>
-                <dd>{run.progress.batches_interpreted}</dd>
-              </dl>
-              {(run.state === 'QUEUED' || run.state === 'RUNNING') && (
-                <div>
-                  <progress aria-label="Processing in progress" />{' '}
-                  <span>Waiting for a sealed receipt.</span>
-                </div>
-              )}
-              {run.stale && (
-                <Notice>
-                  Worker not responding. Last heartbeat (UTC): {run.heartbeat_at ?? 'Unavailable'}
-                </Notice>
-              )}
-              {run.failure && (
-                <Notice error>
-                  {run.failure.message} ({run.failure.category} · {run.failure.code})
-                </Notice>
-              )}
-              {run.progress.batches.length > 0 && (
-                <details>
-                  <summary>Batch evidence</summary>
-                  <Table
-                    headers={[
-                      'Batch',
-                      'Source or worksheet',
-                      'Rows',
-                      'Entered (UTC)',
-                      'Completed (UTC)',
-                    ]}
-                    rows={run.progress.batches.map((b) => [
-                      b.batch_number,
-                      b.sheet ?? submission.original_filename,
-                      b.rows,
-                      b.staged_at,
-                      b.interpreted && b.interpreted_at ? b.interpreted_at : 'Unavailable',
-                    ])}
-                  />
-                </details>
-              )}
-              <details>
-                <summary>ETL reference</summary>
-                <p>ETL ingestion ID · {run.ingestion_id}</p>
-              </details>
-              {run.state === 'SUCCEEDED' &&
-                run.receipt_available &&
-                !receipt &&
-                !receiptPending &&
-                !error && <Busy>Reading sealed receipt</Busy>}
-              {!run.receipt_available && <p>Receipt counts are unavailable until sealing.</p>}
-            </>
-          )}
-          {receiptPending && <Notice>{receiptPending}</Notice>}
-          {(error || receiptPending || run?.state === 'FAILED' || run?.state === 'INTERRUPTED') && (
-            <button className="btn secondary" onClick={() => setRefresh((n) => n + 1)}>
-              Reload status
-            </button>
-          )}
-        </div>
-      </Card>
+    <div className="stack import-detail">
+      <SubmissionSummary submission={submission} run={run} />
       {receipt && <SealedReceipt receipt={receipt} filename={submission.original_filename} />}
-    </>
+      {error && <Notice error>{error}</Notice>}
+      {!error && !run && <Busy>Reading execution status</Busy>}
+      {run && (
+        <div className="wide-grid import-execution">
+          <div className="stack">
+            <RunDetails run={run} submission={submission} receipt={receipt} />
+            {run.state === 'SUCCEEDED' &&
+              run.receipt_available &&
+              !receipt &&
+              !receiptPending &&
+              !error && <Busy>Reading sealed receipt</Busy>}
+            {receiptPending && (
+              <div className="soft-note" role="status">
+                {receiptPending}
+              </div>
+            )}
+            {!!run.progress.batches.length && (
+              <BatchEvidence run={run} filename={submission.original_filename} />
+            )}
+          </div>
+          <Timeline submission={submission} run={run} receipt={receipt} />
+        </div>
+      )}
+      {(error || receiptPending || run?.state === 'FAILED' || run?.state === 'INTERRUPTED') && (
+        <div>
+          <button className="btn secondary" onClick={() => setRefresh((n) => n + 1)}>
+            <RefreshCw size={15} />
+            Reload status
+          </button>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -259,56 +523,76 @@ export function ImportDetail({
     }
   }
 
+  if (submission && executionId) {
+    return (
+      <ExecutionStatus
+        key={executionId}
+        api={api}
+        submission={submission}
+        executionId={executionId}
+        accepted={accepted}
+      />
+    )
+  }
+
   return (
     <div className="stack import-detail">
-      <Card title="Submission details">
-        <div className="padded stack">
-          {error && <Notice error>{error}</Notice>}
-          {!error && !submission && <Busy>Reading submission</Busy>}
-          {submission && (
-            <>
-              <h3>{submission.original_filename}</h3>
-              <dl className="details">
-                <dt>Submission reference</dt>
-                <dd>{submission.id}</dd>
-                <dt>Source type</dt>
-                <dd>{submission.source_kind}</dd>
-                <dt>Profile</dt>
-                <dd>{submission.profile}</dd>
-                <dt>Submitted by</dt>
-                <dd>{submission.submitted_by.username}</dd>
-                <dt>Registered (UTC)</dt>
-                <dd>{submission.created_at}</dd>
-              </dl>
-              {!executionId && <p>Registered. Awaiting a processing request from a Manager.</p>}
-            </>
-          )}
-          {!executionId && (submission || error) && (
-            <div className="action-row">
-              {canStart && submission && (
-                <button className="btn primary" disabled={starting} onClick={start}>
-                  {starting ? 'Requesting processing…' : 'Start processing'}
-                </button>
-              )}
-              <button
-                className="btn secondary"
-                disabled={starting}
-                onClick={() => setRefresh((n) => n + 1)}
-              >
-                Refresh submission
-              </button>
-            </div>
-          )}
-        </div>
-      </Card>
-      {submission && executionId && (
-        <ExecutionStatus
-          key={executionId}
-          api={api}
-          submission={submission}
-          executionId={executionId}
-          accepted={accepted}
-        />
+      {error && <Notice error>{error}</Notice>}
+      {!error && !submission && <Busy>Reading submission</Busy>}
+      {submission ? (
+        <>
+          <SubmissionSummary submission={submission} />
+          <div className="wide-grid import-execution">
+            <Card title="Processing request" icon={Workflow}>
+              <div className="padded stack">
+                <div className="phase-label">
+                  <Clock3 size={18} />
+                  <strong>Ready for a Manager to start</strong>
+                </div>
+                <p>
+                  {canStart
+                    ? 'Start processing to stage the sales file and interpret its values and dates.'
+                    : 'A Manager can start processing this submission. Refresh to check its progress.'}
+                </p>
+                <div className="action-row">
+                  {canStart && (
+                    <button className="btn primary" disabled={starting} onClick={start}>
+                      <Play size={15} />
+                      {starting ? 'Requesting processing…' : 'Start processing'}
+                    </button>
+                  )}
+                  <button
+                    className="btn secondary"
+                    disabled={starting}
+                    onClick={() => setRefresh((n) => n + 1)}
+                  >
+                    <RefreshCw size={15} />
+                    Refresh submission
+                  </button>
+                </div>
+                <details>
+                  <summary>Technical details</summary>
+                  <dl className="details">
+                    <dt>Submission reference</dt>
+                    <dd>{submission.id}</dd>
+                    <dt>Import profile</dt>
+                    <dd>Pakistan retail presentation</dd>
+                  </dl>
+                </details>
+              </div>
+            </Card>
+            <Timeline submission={submission} />
+          </div>
+        </>
+      ) : (
+        error && (
+          <div>
+            <button className="btn secondary" onClick={() => setRefresh((n) => n + 1)}>
+              <RefreshCw size={15} />
+              Refresh submission
+            </button>
+          </div>
+        )
       )}
     </div>
   )

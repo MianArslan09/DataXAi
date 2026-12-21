@@ -1,17 +1,31 @@
 import { useState, type ReactNode } from 'react'
 import { Building2, ChevronRight, Database, LogOut, Menu, PanelLeft, X } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
-import { importContractPreview, navigation, href } from '../routes'
+import {
+  importContractPreview,
+  navigation,
+  href,
+  supportsImportPage,
+  upcomingManagerViews,
+} from '../routes'
 import { Brand, DemoLabel } from './ui'
 export function Shell({ slug, children }: { slug: string; children: ReactNode }) {
   const { user, logout } = useAuth()
   const [menu, setMenu] = useState(false)
   if (!user) return null
   const nav = navigation[user.appRole]
+  const api = user.dataSource === 'api'
+  const enabled = api ? nav.filter((item) => supportsImportPage(user.appRole, item.slug)) : nav
+  const upcoming = api
+    ? [
+        ...(user.appRole === 'Manager' ? upcomingManagerViews : []),
+        ...nav.filter((item) => !supportsImportPage(user.appRole, item.slug)),
+      ]
+    : []
   const current = nav.find((n) => n.slug === slug)
   return (
     <div
-      className="shell"
+      className={api ? 'shell import-shell' : 'shell'}
       onKeyDown={(event) => {
         if (menu && event.key === 'Escape') {
           setMenu(false)
@@ -47,7 +61,7 @@ export function Shell({ slug, children }: { slug: string; children: ReactNode })
         </div>
         <div className="nav-label">NAVIGATION</div>
         <nav aria-label="Workspace navigation">
-          {nav.map((n) => (
+          {enabled.map((n) => (
             <a
               key={n.slug}
               href={href(user.appRole, n.slug)}
@@ -59,6 +73,17 @@ export function Shell({ slug, children }: { slug: string; children: ReactNode })
             </a>
           ))}
         </nav>
+        {upcoming.length > 0 && (
+          <section className="upcoming-links" aria-label="Upcoming modules">
+            <div className="nav-label">UPCOMING MODULES</div>
+            {upcoming.map((item) => (
+              <div key={item.name}>
+                <item.icon size={17} aria-hidden="true" />
+                {item.name}
+              </div>
+            ))}
+          </section>
+        )}
         <div className="side-bottom">
           <div className="side-mode">
             <i />

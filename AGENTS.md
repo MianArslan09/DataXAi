@@ -357,6 +357,12 @@ Keep the R-B rule. Only the Seller (`business_analyst`) uploads, only the Manage
 
 Open items are the browser token renewal after 5 minutes, live worker-stop and Redis-outage runs, and an account-management API. Each Git action and each new gate still needs the owner's approval.
 
+## 2026-12-15 — Sales import interface and single-business scope
+
+[PR #26](https://github.com/MianArslan09/DataXAi/pull/26) merged the accepted Volume 10a frontend at `756f766`. [PR #27](https://github.com/MianArslan09/DataXAi/pull/27) updates the dashboards, processing timeline and sealed receipt. See the [15 December checkpoint](docs/PROJECT_STATE.md#2026-12-15--sales-import-interface-and-single-business-scope) for the test evidence and pending live review.
+
+Keep API mode scoped to one configured business with multiple users. Preserve the Volume 10a upload, processing and read permissions. Business Assignments belongs to the historical demo only. The next proposed integration is Admin account management within this business. It needs separate approval. Multi-business support remains deferred.
+
 ## 2026-12-12 — Volume 5 Gate 5.2 authorized
 
 PR #24 merged Gate 3, `row-key-v1` and SRS Draft 5 into `main` at `c65c3bb`. Its Linux CI passed (run 48508157590). The owner authorized Gate 5.2 on 2026-12-12 and made Claude responsible for Volume 5, with Codex assisting under a written work split. See the [dated record](docs/PROJECT_STATE.md#2026-12-12--pr-24-merged-and-volume-5-gate-52-authorized). Work happens on `feat/volume-5-validation-engine`. Gate 5.2 is limited to records, migration, registries, pinning, refusals, claims, leases, failure codes and reuse. Gates 5.3–5.6 each need separate authorization. The owner runs the tests and approves every Git action. On 2026-12-12 the owner closed A9 for `row-key-v1` after Codex's review and Claude's independent review of the Step C corrections (row-key proposal §13.8).

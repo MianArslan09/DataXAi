@@ -271,6 +271,7 @@ test('manager starts an import, polls status, then reopens the sealed counts aft
   const safeRow = page.getByRole('row', { name: /Interpreted \(SAFE\)/ })
   await expect(safeRow.getByRole('cell', { name: '6', exact: true })).toBeVisible()
   expect(receipts).toBe(1)
+  await expect(page.getByText('Receipt sealed', { exact: true })).toBeInViewport({ ratio: 1 })
   await page.reload()
   await signIn(page)
   await expect(safeRow.getByRole('cell', { name: '6', exact: true })).toBeVisible()
@@ -280,7 +281,11 @@ test('manager starts an import, polls status, then reopens the sealed counts aft
     .locator('..')
   await expect(sealedReceipt.getByText(submission.original_filename, { exact: true })).toBeVisible()
   await expect(sealedReceipt.getByText(submission.source_reference, { exact: true })).toHaveCount(0)
-  await expect(sealedReceipt.getByText(receipt.receipt_digest)).toBeVisible()
+  await expect(sealedReceipt.getByText('aaaaaaaa…aaaa')).toBeVisible()
+  await page.getByText('Technical details', { exact: true }).click()
+  await expect(page.getByText(receipt.receipt_digest, { exact: true })).toBeVisible()
+  await expect(page.getByText(submissionId, { exact: true })).toBeVisible()
+  await expect(page.getByText(executionId, { exact: true })).toBeVisible()
   await expect(
     page.getByRole('row', { name: /UNRESOLVED/ }).getByRole('cell', { name: '2', exact: true }),
   ).toBeVisible()
@@ -384,4 +389,249 @@ test('permission_denied shows the supplied role message; Admin can only inspect 
   await expect(page.getByText(submission.original_filename)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Start processing' })).toHaveCount(0)
   await expect(page.locator('input[type=file]')).toHaveCount(0)
+})
+
+const finishedSubmission: SubmissionResponse = {
+  ...submission,
+  processing_state: 'SUCCEEDED',
+  execution: {
+    id: executionId,
+    state: 'SUCCEEDED',
+    requested_at: created,
+    receipt_available: true,
+  },
+}
+
+async function noOverflow(page: Page) {
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+    .toBe(true)
+}
+
+test('Seller dashboard uses whole-register counts, real receipt fields and keyboard-accessible links', async ({
+  page,
+}) => {
+  await mockIdentity(page, 'business_analyst')
+  await page.route('**/api/submissions/?**', (route) => {
+    const params = new URL(route.request().url()).searchParams
+    const state = params.get('processing_state')
+    const results = state === null || state === 'SUCCEEDED' ? [finishedSubmission] : []
+    return route.fulfill({
+      json: {
+        count: state === null ? 1240 : state === 'SUCCEEDED' ? 1180 : 0,
+        results,
+        next: null,
+        previous: null,
+      },
+    })
+  })
+  await page.route(executionURL, (r) => r.fulfill({ json: completed }))
+  await page.route(executionURL + 'receipt/', (r) => r.fulfill({ json: receipt }))
+  await page.goto(apiURL + '#/seller/dashboard')
+  await signIn(page)
+  await expect(page.getByRole('link', { name: /Total submissions/ })).toContainText('1,240')
+  await expect(page.getByRole('link', { name: /Total submissions/ })).toContainText(
+    'Files you uploaded',
+  )
+  await expect(page.getByRole('link', { name: /Completed/ })).toContainText('1,180')
+  await expect(page.getByRole('link', { name: /Running/ })).toContainText('0')
+  await expect(page.getByRole('link', { name: 'Open receipt', exact: true })).toHaveAttribute(
+    'href',
+    '#/seller/status?id=' + submissionId,
+  )
+  await expect(page.getByText('6', { exact: true })).toBeVisible()
+  await expect(page.getByRole('table').getByText(/11 Dec 2026.*9:00 AM PKT/)).toBeVisible()
+  await expect(page.getByText('UPCOMING MODULES')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Forecasts' })).toHaveCount(0)
+  await noOverflow(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await noOverflow(page)
+  const link = page.getByRole('link', { name: /Completed/ })
+  await link.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByLabel('Filter by execution status')).toHaveValue('SUCCEEDED')
+  await expect(page.getByRole('link', { name: submission.original_filename })).toBeVisible()
+  await noOverflow(page)
+})
+
+test('Manager dashboard opens attention filters and distinguishes unavailable totals from zero', async ({
+  page,
+}) => {
+  await mockIdentity(page, 'data_engineer')
+  await page.route('**/api/submissions/?**', (r) => {
+    const filter = new URL(r.request().url()).searchParams.get('processing_state')
+    if (filter === 'RUNNING') return r.fulfill({ status: 503, json: {} })
+    return r.fulfill({
+      json: { count: filter === 'INTERRUPTED' ? 7 : 0, results: [], previous: null, next: null },
+    })
+  })
+  await page.goto(apiURL + '#/manager/dashboard')
+  await signIn(page)
+  await expect(page.getByRole('link', { name: /Running/ })).toContainText('Unavailable')
+  await expect(page.getByRole('link', { name: /Queued/ })).toContainText('0')
+  await expect(page.getByRole('alert')).toContainText('Django')
+  const interrupted = page.getByRole('link', { name: /Interrupted imports/ })
+  await expect(interrupted).toContainText('7')
+  await interrupted.click()
+  await expect(page.getByLabel('Filter by execution status')).toHaveValue('INTERRUPTED')
+  await expect(page.getByText('No submissions match this view.')).toBeVisible()
+})
+
+test('Admin dashboard is read-only and an empty register has a clear status', async ({ page }) => {
+  await mockIdentity(page, 'admin')
+  await page.route('**/api/submissions/?**', (route) =>
+    route.fulfill({ json: { count: 0, results: [], next: null, previous: null } }),
+  )
+  await page.goto(apiURL + '#/admin/dashboard')
+  await signIn(page)
+  await expect(page.getByText('No submissions yet.')).toBeVisible()
+  await expect(page.getByText(/Read-only access to all imports for this business/)).toBeVisible()
+  await expect(page.getByRole('link', { name: /Total submissions/ })).toContainText(
+    'Files from all Sellers',
+  )
+  await expect(page.getByRole('link', { name: 'Open submissions' })).toHaveAttribute(
+    'href',
+    '#/admin/submissions',
+  )
+  await expect(
+    page.getByRole('link', { name: /Upload|Start processing|Create Account/ }),
+  ).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Upcoming modules' })).toContainText(
+    'Create Account',
+  )
+})
+
+test('API mode keeps the configured business and excludes assignment links and bookmarks', async ({
+  page,
+}) => {
+  await mockIdentity(page, 'admin')
+  await page.route('**/api/submissions/?**', (route) =>
+    route.fulfill({ json: { count: 0, results: [], next: null, previous: null } }),
+  )
+  const oldLink = apiURL + '#/admin/assignments?business=indus'
+  await page.goto(oldLink)
+  await signIn(page)
+  await expect(page).toHaveURL(/#\/admin\/dashboard$/)
+  await expect(page.getByRole('banner').getByText('Fixture Store')).toBeVisible()
+  await expect(page.getByText('Business Assignments', { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Upcoming modules' })).toContainText('Users')
+  await page.goto(oldLink)
+  await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
+  await expect(page.getByRole('combobox')).toHaveCount(0)
+  await expect(page.getByText('Indus Textiles')).toHaveCount(0)
+  await page.getByRole('link', { name: 'Return to dashboard' }).click()
+  await expect(page.getByRole('heading', { name: 'Admin dashboard' })).toBeVisible()
+})
+
+test('sealed receipt fits desktop and mobile and preserves the full digest for copying', async ({
+  page,
+  context,
+}) => {
+  await mockIdentity(page, 'business_analyst')
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: apiURL })
+  const largeReceipt = {
+    ...receipt,
+    counts: {
+      ...receipt.counts,
+      source_rows: 14325,
+      staged_rows: 14325,
+      safe_rows: 14124,
+      unresolved_rows: 201,
+    },
+  }
+  await page.route(detailURL, (r) =>
+    r.fulfill({
+      json: {
+        ...finishedSubmission,
+        original_filename: 'Example Sales File '.repeat(8) + '.xlsx',
+        source_kind: 'EXCEL',
+      },
+    }),
+  )
+  await page.route(executionURL, (r) =>
+    r.fulfill({
+      json: {
+        ...completed,
+        progress: { ...completed.progress, total_rows: 14325, rows_staged: 14325 },
+      },
+    }),
+  )
+  await page.route(executionURL + 'receipt/', (r) =>
+    r.fulfill({ json: { ...largeReceipt, source_kind: 'EXCEL' } }),
+  )
+  await page.goto(apiURL + '#/seller/status?id=' + submissionId)
+  await signIn(page)
+  const table = page.getByRole('table', { name: 'Sealed receipt row counts' })
+  await expect(table.getByRole('cell', { name: '14,325', exact: true })).toHaveCount(2)
+  await expect(table.getByRole('cell', { name: '14,124', exact: true })).toBeInViewport()
+  await expect(table.getByRole('cell', { name: '201', exact: true })).toBeInViewport()
+  await page.getByRole('button', { name: 'Copy receipt reference' }).click()
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe(receipt.receipt_digest)
+  await noOverflow(page)
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.getByText('Batch evidence', { exact: true }).click()
+  await noOverflow(page)
+  await expect(page.getByRole('cell', { name: '201', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Toggle navigation' }).click()
+  await expect(page.getByRole('link', { name: 'Submission Status', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: 'Toggle navigation' })).toBeFocused()
+})
+
+test('a different execution receipt is never shown on the dashboard or detail page', async ({
+  page,
+}) => {
+  await mockIdentity(page, 'business_analyst')
+  await page.route('**/api/submissions/?**', (r) =>
+    r.fulfill({ json: { count: 1, results: [finishedSubmission], previous: null, next: null } }),
+  )
+  await page.route(detailURL, (r) => r.fulfill({ json: finishedSubmission }))
+  await page.route(executionURL, (r) => r.fulfill({ json: completed }))
+  await page.route(executionURL + 'receipt/', (r) =>
+    r.fulfill({ json: { ...receipt, execution_id: ingestionId } }),
+  )
+  await page.goto(apiURL + '#/seller/dashboard')
+  await signIn(page)
+  await expect(page.getByRole('alert')).toContainText('does not match')
+  await expect(page.getByText('Interpreted (SAFE)', { exact: true })).toHaveCount(0)
+  await page.getByRole('link', { name: submission.original_filename }).click()
+  await expect(page.getByRole('alert')).toContainText('does not match')
+  await expect(page.getByRole('table', { name: 'Sealed receipt row counts' })).toHaveCount(0)
+})
+
+test('the file picker and drag area accept a single workbook and reject a multi-file drop', async ({
+  page,
+}) => {
+  await mockIdentity(page, 'business_analyst')
+  await page.goto(apiURL + '#/seller/submit')
+  await signIn(page)
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByText('Browse files', { exact: true }).click()
+  await (
+    await chooser
+  ).setFiles({
+    name: 'sales.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: Buffer.from('contract fixture'),
+  })
+  await expect(page.getByText('sales.xlsx', { exact: true })).toBeVisible()
+  const drop = page.locator('label').filter({ has: page.getByLabel('Sales file') })
+  const files = await page.evaluateHandle(() => {
+    const transfer = new DataTransfer()
+    transfer.items.add(new File(['fixture'], 'new sales.xlsx'))
+    transfer.items.add(new File(['fixture'], 'second.csv'))
+    return transfer
+  })
+  await drop.dispatchEvent('drop', { dataTransfer: files })
+  await expect(page.getByRole('alert')).toContainText('one sales file')
+  await expect(page.getByRole('button', { name: 'Upload file' })).toBeDisabled()
+  await files.evaluate((transfer) => transfer.items.remove(1))
+  await drop.dispatchEvent('drop', { dataTransfer: files })
+  await expect(page.getByText('new sales.xlsx', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Upload file' })).toBeEnabled()
+  await page.getByRole('button', { name: 'Clear selection' }).click()
+  await expect(page.getByRole('button', { name: 'Upload file' })).toBeDisabled()
+  await files.dispose()
 })

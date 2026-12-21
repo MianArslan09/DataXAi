@@ -12,6 +12,8 @@ import {
   ChartNoAxesCombined,
   Wallet,
   FileCheck2,
+  ClipboardCheck,
+  ScanSearch,
 } from 'lucide-react'
 import type { AppRole } from './auth/roleAdapter'
 
@@ -24,7 +26,8 @@ export const navigation = {
     dashboard,
     { slug: 'users', name: 'Users', icon: Users },
     { slug: 'create-account', name: 'Create Account', icon: UserRoundPlus },
-    { slug: 'assignments', name: 'Business Assignments', icon: Building2 },
+    // The live deployment has one configured business. Assignments belong to the prototype only.
+    ...(apiMode ? [] : [{ slug: 'assignments', name: 'Business Assignments', icon: Building2 }]),
     { slug: 'configuration', name: 'System Configuration', icon: SlidersHorizontal },
     ...(apiMode ? [{ slug: 'submissions', name: 'Submissions', icon: Inbox }] : []),
   ],
@@ -43,4 +46,17 @@ export const navigation = {
     { slug: 'repairs', name: 'Repair Explanations', icon: FileCheck2 },
   ],
 } satisfies Record<AppRole, { slug: string; name: string; icon: typeof LayoutDashboard }[]>
+// The live import API exposes a subset of the interactive demonstration.
+export function supportsImportPage(role: AppRole, slug: string) {
+  if (slug === 'dashboard') return true
+  if (role === 'Seller') return slug === 'submit' || slug === 'status'
+  if (role === 'Manager') return slug === 'submissions' || slug === 'batch'
+  return slug === 'submissions'
+}
+
+export const upcomingManagerViews = [
+  { name: 'Validation Findings', icon: ClipboardCheck },
+  { name: 'Anomaly Detection', icon: ScanSearch },
+]
+
 export const href = (role: AppRole, slug: string) => '#/' + role.toLowerCase() + '/' + slug

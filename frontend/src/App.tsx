@@ -6,12 +6,12 @@ import { Card, Empty, Heading, LinkButton } from './components/ui'
 import { Shell } from './components/Shell'
 import { WorkspaceProvider } from './components/Workspace'
 import { submissionApi, workspaceService } from './services/providers'
-import { navigation } from './routes'
+import { navigation, supportsImportPage } from './routes'
 import { Admin } from './pages/Admin'
 import { Manager } from './pages/Manager'
 import { Seller } from './pages/Seller'
 import { Login } from './pages/Login'
-import { ImportWorkspace, supportsImportPage } from './pages/ImportWorkspace'
+import { ImportWorkspace } from './pages/ImportWorkspace'
 
 function subscribe(cb: () => void) {
   window.addEventListener('hashchange', cb)
@@ -52,6 +52,7 @@ export function App() {
           user={user}
           slug={slug}
           selected={new URLSearchParams(query).get('id')}
+          filter={new URLSearchParams(query).get('state')}
           api={submissionApi}
         />
       ) : missing || !workspaceService ? (
@@ -66,7 +67,7 @@ export function App() {
           >
             <Empty>
               {missing
-                ? 'Your identity response has no authorised business assignment.'
+                ? 'Django did not return the configured business. Contact your administrator.'
                 : 'The Django management API for this workflow is unavailable.'}
             </Empty>
           </Card>
