@@ -318,6 +318,61 @@ Volume 4.7 is formally closed through PRs #18 and #19. The owner formally accept
 
 **Future Enhancements.** The owner has deferred multi-shop and multi-tenant SaaS functionality. The current product serves a single business with role-based access control. If the thesis explicitly requires either deferred capability, academic requirements reconciliation remains outstanding. Tenant models, migrations and multi-shop infrastructure are outside current implementation scope.
 
+## 2026-12-03 — Proposed: shop-specific column mapping for sales imports
+
+**Status: Proposed — subject to owner approval.** Not approved, not implemented, NOT VERIFIED. No implementation date is set. This section records a feasibility review only; no code was changed. Volume 4.9, its gates and its acceptance records are unchanged, and so is the accepted 4.3.1 fixed alias mapping.
+
+**Need.** A shop uploads its existing sales export without renaming columns, for example with "Order ID", "SKU" and "Qty" instead of "Invoice", "StockCode" and "Quantity". On the first import it previews and confirms the suggested matches. Later imports of the same export reuse the confirmed mapping. The accepted 4.9 loading rules already list this as an open item for future planning ("Shop headers that differ from the template", `docs/etl-loading-policies.md` §10); that record is unchanged.
+
+**Scope.** One business: the 2026-11-30 single-business decision stands, and multi-shop and multi-tenant work stays deferred. CSV and XLSX imports through the bound snapshot path (4.5.3b) only. "Shop-specific" means this business's own export layouts. Not included: changing values (derived fields, unit conversion), per-source date formats or timezones, exports that mark returns differently (for example a "Type" column instead of a negative quantity or a "C" invoice prefix), and PostgreSQL mapping.
+
+**Feasibility verdict: feasible within the current architecture.** It depends on no unresolved architecture decision. The open decisions below choose between workable options.
+
+| Topic | Finding (code read at `main` `1c006e5`) |
+| --- | --- |
+| Where required headers are enforced | Three checks require the eight `CANONICAL_COLUMNS` before anything is staged: the snapshot's raw CSV header screen (`_csv_header_width` in `apps/etl/source_snapshots.py`), the CSV reader (`CsvSource.extract`) and the Excel reader (`ExcelSource._extract_batches`). `SourceBatch.__post_init__` checks again. |
+| Where the mapping must run | In those three places, on the header only, before the checks: export label → canonical source name. Values, row order and row count would be untouched. Unmapped extra columns would keep their labels, as today. |
+| What stays unchanged | `CANONICAL_COLUMNS`, the `SourceBatch` contract, SER-v1, staging, `load_source_batch`, the 4.3.1 `AliasMapper` and `ALIAS_MAP`, date and type interpretation, `interpretation-v2` outcomes and the planned ETL-to-Validation hand-off. Every layer after the reader would still see the canonical names. |
+| Difference from 4.3.1 | 4.3.1 is a fixed rename in code from the eight canonical source names to warehouse names. It runs after staging and is the same for every file. This proposal is a business-confirmed, versioned rename from an export's own labels to those eight names, applied while reading. The two would run in sequence: export label → canonical source name (proposed) → warehouse name (4.3.1, unchanged). |
+| Original file and headers | The retained snapshot already keeps the exact uploaded bytes, including the original header row. The preview would read the same snapshot that the import then binds, so what was confirmed is exactly what is imported. Row positions and source names would not change, so `(ingestion, batch, position)` lineage is unchanged, and the pinned label → name pairs trace each staged column back to its original label. |
+| Retries keep their original mapping | The mapping pairs, version and digest would go into the ingestion's parser recipe, which the completion-proof binding digest already covers. `_verify_binding`, used by `bind_file_ingestion`, sealing and `complete_bound_ingestion`, rebuilds the scope from the stored recipe and refuses any mismatch. A retry or recovery would therefore use the mapping it was bound with, even after a newer version is confirmed. |
+| Two exports from the same shop | Each export type would be a named import source, for example "POS export" and "Online store export", with its own mapping versions. The user chooses the source at upload, and the system never switches source silently. The same label can mean different things in each source, such as "Amount" as a line total in one and a unit price in another. A recorded header signature lets the system flag a changed layout, or a file whose layout matches another source. Identical headers cannot tell two sources apart, so the source the user selects always decides (AC-7). |
+
+**Contract changes and prerequisites.**
+- The CSV and Excel readers and the snapshot CSV screen accept an optional header mapping. Without one, behaviour is unchanged.
+- `CsvScope`, `ExcelScope` and the parser recipe carry the mapping only when one is used. Unmapped imports keep today's `file-parser-v1` recipe byte for byte, so existing completion proofs stay valid. `_verify_binding` restores the mapping from the stored recipe.
+- New append-only records, with a migration: an import source and its confirmed mapping versions (pairs, header signature, who confirmed and when). A confirmed version is never edited; a change creates a new version.
+- A read-only preview service reads the header and a few sample rows from the snapshot, suggests matches and lists problems. It stages nothing.
+- Prerequisites: the Volume 10 upload and submission flow, and role decision RC-2 on who may confirm a mapping.
+
+**PostgreSQL: a separate limitation.** `PostgresSource` selects the canonical column names in its query (`apps/etl/sources/postgres_source.py`), and PostgreSQL ingestions have no parser recipe or completion proof in which to pin a mapping. PostgreSQL sources keep the existing requirement that the table already uses the canonical names. This does not block the CSV/XLSX proposal.
+
+**Recommended placement.**
+- **ETL prerequisite** (reader mapping, recipe pinning, mapping records, preview service): the first separately authorized sub-step of Volume 10, in its import part (the requirements traceability matrix calls it V10a: submission records and dispatch). The feature is only useful once users upload through the product, and Volumes 5–9 read canonical staged data and do not need it. Placing it here also avoids reopening the Volume 4 ETL milestones.
+- **Import API** (upload, preview, confirm, save and reuse): Volume 10, with the upload endpoint and submission receipt (FR-05) and missing-column reporting (FR-06).
+- **Confirmation screen:** Volume 11.
+
+**Acceptance criteria.**
+- **AC-1.** A CSV or XLSX file with the eight canonical headers imports with no extra setup. Staged rows, outcomes and receipt totals match today's, its parser recipe is byte-identical, and ingestions bound before the change still verify and recover.
+- **AC-2.** The same data with renamed headers ("Order ID", "SKU", "Qty" and so on), after one confirmation, gives the same staged values at every position, the same outcomes and the same receipt totals as the canonical file.
+- **AC-3.** Before anything is staged, the preview shows missing required fields, duplicate or blank headers, two columns mapped to one field, a mapped column that clashes with an existing canonical-name column, and ambiguous labels. Labels such as "Amount", "Total", "Value" or "Unit Cost" are never pre-selected as the unit price (`Price`); the user must choose and confirm that the column is the selling price per unit. Confirmation is refused until every problem is resolved.
+- **AC-4.** A later file whose header layout differs from the confirmed version, because a column was added, removed or renamed, stops for review instead of reusing the mapping. A confirmed change creates a new version.
+- **AC-5.** A retry or recovery of an earlier import keeps the mapping pinned in its own recipe, even after a newer version exists. Binding verification refuses a different mapping.
+- **AC-6.** Two import sources keep separate mappings. A file that matches another source's layout is flagged, never switched silently. PostgreSQL behaviour is unchanged.
+- **AC-7.** Two sources with identical headers but different meanings are handled by the user's selection, never by the headers alone. Example: `Amount` is the unit price in the till export and the line total in the online export. The same file gives the till mapping when the till source is selected and the online mapping when the online source is selected, and DataXAi never guesses the source from those headers. When the selected source supplies only a line total and no unit price, the preview asks for a unit-price column and confirmation is refused until one is mapped.
+
+**Open owner decisions.**
+1. Approve or reject this proposal and its placement.
+2. Recipe versioning for mapped imports: a new recipe contract name, such as `file-parser-v2`, used only for mapped imports (recommended), or an optional member in `file-parser-v1`.
+3. Where the mapping records live: `apps/etl` (recommended) or a separate app.
+4. Rename while reading (recommended), or stage the original labels and map later. The second option keeps the original labels in staging, as the §10 item suggests, but changes the accepted SER-v1 and 4.3.1 contracts.
+5. Exports that lack a required field, such as no customer ID on walk-in POS sales or no country for a domestic shop: refuse in the first version (recommended), or allow a declared-absent field.
+6. Derived fields, such as a line-total "Amount": not supported in the first version (recommended), because computing a price would change values before staging. On many Pakistani bills "Rate" is the unit price and "Amount" is quantity × rate.
+7. The list of known labels used for suggestions, for example "Bill No" → `Invoice` and "Rate" → `Price`.
+8. Who may confirm a mapping. This depends on role decision RC-2.
+
+**Note added 2026-12-22.** This text was written on 2026-12-03 and is added here unchanged. Its status is still Proposed. The upload and submission flow it names as a prerequisite has since been delivered in Volume 10a (PRs #25 and #26). Compare the code findings with the current `main` before making a decision.
+
 ## 2026-12-12 — Volume 10a integrated
 
 Volume 10a is formally accepted: sales file submissions, Manager-started processing and sealed receipts, with the live frontend screens. The backend merged through PR #25. The frontend and the acceptance record are in PR #26. The evidence and remaining limits are in the [December 12 project-state record](PROJECT_STATE.md#2026-12-12--volume-10a-accepted-sales-file-submissions-processing-and-receipts). Open follow-ups: browser token renewal after 5 minutes, live worker-stop and Redis-outage runs, and an account-management API. Volume 5 continues under its own gates.
@@ -327,3 +382,9 @@ Volume 10a is formally accepted: sales file submissions, Manager-started process
 [PR #26](https://github.com/MianArslan09/DataXAi/pull/26) merged the accepted Volume 10a frontend. [PR #27](https://github.com/MianArslan09/DataXAi/pull/27) improves dashboard navigation, execution progress and sealed receipts. The [15 December checkpoint](PROJECT_STATE.md#2026-12-15--sales-import-interface-and-single-business-scope) separates frontend regression results from the pending live review.
 
 The next proposed API work covers the Admin user directory, account creation and activation controls for the existing business. Multiple users can already sign in. The November 30 decision to defer multi-business operation still applies. Business registration, reassignment and tenant isolation remain future enhancements. Validation and predictive modelling keep their separate gates.
+
+## 2026-12-22 — Volume 5 integrated and one main workspace
+
+Volume 5 merged through [PR #29](https://github.com/MianArslan09/DataXAi/pull/29) at `df14a4d`, and Linux CI passed. Development now continues in one folder, `D:\dataxai`. See the [December 22 project-state record](PROJECT_STATE.md#2026-12-22--volume-5-integration-and-single-workspace).
+
+Volume 6 stays closed until the owner authorizes it. The Admin account-management API and the column-mapping proposal above also await owner decisions.
