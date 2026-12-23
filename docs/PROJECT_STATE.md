@@ -2515,3 +2515,42 @@ Claude's final independent source and evidence review on 20 December found no bl
   Acceptance does not establish a commit, push, PR, merge or Linux CI result.
 - **Integration:** use separate technical and documentation commits. Linux CI and its skip checker on the actual PR revision remain **NOT VERIFIED**. Keep evidence, launchers, logs and review archives outside Git. Volume 6 remains closed.
 
+## 2026-12-22 — Volume 5 integration and single workspace
+
+This entry records the Volume 5 merge, its Linux CI result and the move to one main folder. No production code, migration file or dependency changed.
+
+### Volume 5 integration
+
+[PR #29](https://github.com/MianArslan09/DataXAi/pull/29) merged on 2026-12-21 at `df14a4d`. The CI workflow passed twice: on the PR head `2ae5784` ([run](https://github.com/MianArslan09/DataXAi/actions/runs/50720766172)) and on `main` after the merge ([run](https://github.com/MianArslan09/DataXAi/actions/runs/50723045277)). Both runs passed lint, the test suite with PostgreSQL, the approved-skip check and the Docker image build. This supersedes the 2026-12-21 statement that Linux CI and its skip checker are NOT VERIFIED on the PR revision.
+
+### One main folder
+
+The owner approved replacing the many Git worktrees with one main folder.
+
+- `D:\dataxai` is the main workspace. It moved from `feat/etl-4.5.3b-completion-proof` to `main` at `df14a4d`.
+- Before the change, both databases and the ETL activation and snapshot volumes were backed up. Files that existed only on this computer were copied and compared with the originals. A restore from these backups is NOT VERIFIED.
+- 11 of the 15 other worktrees were removed with `git worktree remove`, without force. Each was checked first. All 74 Git references stayed the same.
+- Four worktrees remain at this checkpoint: `dataxai-etl-4.9`, `dataxai-backend-api-integration`, `dataxai-frontend-api-integration` and `dataxai-main`. Each removal needs the owner's approval.
+- The Docker Compose project is still `dataxai`, with the same containers and data volumes. The worker image was not rebuilt. It predates the Volume 5 code, and the submission task it runs is unchanged on `main`.
+
+The backups, saved files and step-by-step log are in `D:\DataXAi-Archive`, outside Git.
+
+### Local application check
+
+**LOCALLY VERIFIED · POSTGRES VERIFIED** on 2026-12-22 from `D:\dataxai` at `df14a4d`. The owner applied `validation.0001_initial` and `validation.0002_validation_integrity` to the local application database, and reports checking the Seller, Manager and Admin roles in the browser. Django and the frontend ran on Windows, with the worker in Docker. The database records show:
+
+| Submission | File | Result | Wait before processing |
+| --- | --- | --- | --- |
+| `185dd69e` | `pk_presentation_v1_no_type_faults_manifest.csv` | Rejected with `missing_columns`. The file is a fault list, not sales data, so this is the correct result. | 61.40 s |
+| `fc70715b` | `pk_presentation_v1.xlsx` | Succeeded, receipt sealed | 79.17 s |
+| `4f57de33` | `pk_presentation_v1.xlsx` | Succeeded, receipt sealed | 0.26 s |
+
+Both successful imports staged 73,432 rows in 2 batches, with 72,863 SAFE and 569 UNRESOLVED. These match the earlier runs of the same data. This check covers submission, processing and receipts. It does not run the Volume 5 validation command or the full test suite.
+
+**Slow start, corrected.** The first two jobs waited because Django on Windows used `redis://cache:6379/0`. The name `cache` works only inside Docker, so the direct request to the worker failed and the recovery sweep started each job later. The local `.env` now uses `redis://127.0.0.1:6379/0`, and the third job started at once. `.env.example` explains the setting. Docker Compose sets its own address for the containers.
+
+### Next decisions
+
+- Remove the remaining worktrees after the column-mapping proposal is committed. It was previously an uncommitted edit in the 4.9 worktree and is now in the [roadmap](PROJECT_ROADMAP.md#2026-12-03--proposed-shop-specific-column-mapping-for-sales-imports), still as a proposal.
+- Rebuild the worker image as a separate step before a worker needs Volume 5 code.
+- Volume 6 remains closed until the owner authorizes it.

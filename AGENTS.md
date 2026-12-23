@@ -436,3 +436,16 @@ The owner's V2 run is **TESTED · LOCALLY VERIFIED · POSTGRES VERIFIED · UCI V
 See the [dated record](docs/PROJECT_STATE.md#2026-12-21--volume-5-v2-evidence-and-final-independent-review).
 
 The final independent review found no blocking defect. The owner accepted its recommendation on 2026-12-21, including E3 as a qualified memory upper bound. The new m8 row-key failure test is TESTED: its module passed 13 of 13 on Windows SQLite on 2026-12-21. The owner's candidate identity check matched, with no ETL change. **Volume 5 (Gates 5.1–5.6) is FORMALLY OWNER ACCEPTED on 2026-12-21** ("I accept Volume 5"), with the documented limitations m4, m6 and E3. Acceptance does not establish Git integration. Each Git action still needs separate owner authorization. Linux CI on the actual PR revision is NOT VERIFIED. Volume 6 remains closed.
+
+## 2026-12-22 — Main workspace and Volume 5 integration
+
+Volume 5 is merged through PR #29 at `df14a4d`, and Linux CI passed on the PR and on `main`. This supersedes the 2026-12-21 "NOT VERIFIED" CI statement. Volume 6 remains closed until the owner authorizes it. See the [dated record](docs/PROJECT_STATE.md#2026-12-22--volume-5-integration-and-single-workspace).
+
+**Work in `D:\dataxai`.** It is the one main workspace. Worktree paths in earlier entries are historical, and most of those folders no longer exist.
+
+- Start each task on a new branch from an up-to-date `main`. Create a temporary worktree only when work must run in parallel, and remove it after the merge with the owner's approval.
+- Keep the `recovery/*` and `backup/*` branches and the existing stash. Some of that history is not in `main`.
+- Keep the Docker Compose project name `dataxai`. The local `.env` sets `COMPOSE_PROJECT_NAME=dataxai`. Another name would start new, empty databases. Never run `docker compose down -v`.
+- Do not rebuild the worker image as part of other work. Treat a rebuild as its own approved step and keep the previous image.
+- When Django runs on Windows, `REDIS_URL` must use `127.0.0.1`. With `cache`, jobs wait for the recovery sweep instead of starting at once.
+- Keep backups, evidence and logs in `D:\DataXAi-Archive`, outside Git.
