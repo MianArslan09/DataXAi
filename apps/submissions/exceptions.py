@@ -88,6 +88,18 @@ class ReceiptNotReady(SubmissionsError):
     default_detail = "The receipt is not sealed yet."
 
 
+class UploadLimitReached(SubmissionsError):
+    status_code = status.HTTP_429_TOO_MANY_REQUESTS
+    default_code = "upload_limit_reached"
+    default_detail = "You have reached the upload limit for 24 hours. Try again later."
+
+
+class StorageFull(SubmissionsError):
+    status_code = status.HTTP_507_INSUFFICIENT_STORAGE
+    default_code = "storage_full"
+    default_detail = "The server is low on storage space. Uploads are paused."
+
+
 class UploadsNotConfigured(SubmissionsError):
     status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     default_code = "uploads_not_configured"

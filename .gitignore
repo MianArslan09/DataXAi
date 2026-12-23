@@ -13,6 +13,7 @@ media/
 
 # Env / secrets
 .env
+.env.new
 *.local
 
 # Datasets & model artifacts (tracked separately - see docs/handbook)

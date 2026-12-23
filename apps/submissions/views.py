@@ -35,7 +35,7 @@ from .progress import execution_body, execution_queryset, proof_of, receipt_body
 from .serializers import SubmissionSerializer
 from .services import create_submission
 from .state import filter_processing_state, submission_queryset
-from .uploads import FILE_FIELD, IncomingFile, IncomingFileHandler, upload_root
+from .uploads import FILE_FIELD, IncomingFile, IncomingFileHandler, require_free_space, upload_root
 
 PROFILES = tuple(PROCESSING_PROFILES)
 DEFAULT_PROFILE = "pk-presentation"
@@ -104,6 +104,7 @@ class SubmissionListView(SubmissionsAPIView):
     def post(self, request):
         root = upload_root()
         client_request_id = _idempotency_key(request)
+        require_free_space(root)
         handler = IncomingFileHandler(request._request, root, settings.SUBMISSIONS_MAX_UPLOAD_BYTES)
         request._request.upload_handlers = [handler]
         try:

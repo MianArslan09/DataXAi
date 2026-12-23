@@ -87,6 +87,42 @@ test('concurrent upload and list renew once and preserve file and key on retry',
   }
 })
 
+test('signing out cancels the current refresh token and always ends the local session', async () => {
+  const originalFetch = globalThis.fetch
+  const cancelled: string[] = []
+  const auth = new DjangoAuth()
+  globalThis.fetch = async (input, init) => {
+    const path = String(input)
+    if (path === '/api/auth/token/')
+      return Response.json({ access: token('first'), refresh: 'refresh-1' })
+    if (path === '/api/auth/token/refresh/')
+      return Response.json({ access: token('second'), refresh: 'refresh-2' })
+    if (path === '/api/auth/me/') return Response.json(identity)
+    if (path === '/api/auth/logout/') {
+      cancelled.push(JSON.parse(String(init?.body)).refresh)
+      throw new TypeError('offline')
+    }
+    throw new Error('Unexpected request: ' + path)
+  }
+  try {
+    await auth.login(identity.username, 'fixture')
+    await auth.renew()
+    auth.logout()
+    expect(cancelled).toEqual(['refresh-2'])
+    await expect(auth.authorized('/api/submissions/')).rejects.toThrow('Session expired')
+    auth.logout()
+    expect(cancelled).toHaveLength(1)
+
+    await auth.login(identity.username, 'fixture')
+    const renewal = auth.renew()
+    auth.logout()
+    await expect(renewal).rejects.toThrow('Session ended')
+    expect(cancelled).toEqual(['refresh-2', 'refresh-1', 'refresh-2'])
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
 test('staging and interpretation use separate timestamps and no premature receipt', () => {
   const staged = '2026-12-11T05:13:20.010Z'
   const interpreted = '2026-12-11T05:13:41.300Z'
