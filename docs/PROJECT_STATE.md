@@ -2554,3 +2554,40 @@ Both successful imports staged 73,432 rows in 2 batches, with 72,863 SAFE and 56
 - Remove the remaining worktrees after the column-mapping proposal is committed. It was previously an uncommitted edit in the 4.9 worktree and is now in the [roadmap](PROJECT_ROADMAP.md#2026-12-03--proposed-shop-specific-column-mapping-for-sales-imports), still as a proposal.
 - Rebuild the worker image as a separate step before a worker needs Volume 5 code.
 - Volume 6 remains closed until the owner authorizes it.
+
+## 2026-12-22 — Security Gates 1 to 3
+
+**IMPLEMENTED · TESTED · LOCALLY VERIFIED · FORMALLY OWNER ACCEPTED on 2026-12-23. Docker rollout and Linux CI NOT VERIFIED.**
+
+A read-only review on 2026-12-16 found six security issues in the running setup. A recheck on 2026-12-22 found all six still open. The owner approved three gates the same day. The rules, limits and rollout steps are in [security settings](security-settings.md).
+
+| Gate | Problem | Change |
+| --- | --- | --- |
+| Security Gate 1 | The login signing key in the local `.env` was the published sample. Both databases accepted network connections, and the main one used the default password. Debug mode had no network guard. | Django refuses published or missing secrets. The sample file is blank. Database ports are limited to this computer. The development server answers this computer only. A script replaces the secrets without printing them. |
+| Security Gate 2 | Login attempts and uploads had no limit. | Failed logins are limited on the API and the admin page. Uploads are limited per user and stop when the disk is nearly full. |
+| Security Gate 3 | Signing out did not cancel the login on the server. | Sign-out, renewal and password changes cancel old sessions. |
+
+**Cause.** The README asked for a private key, but nothing enforced it. The code also had a built-in fallback key and Compose a fallback password.
+
+**Accepted risk.** Redis has no password. It is published on `127.0.0.1` only.
+
+### Evidence
+
+Quick checks run by Claude on Windows on 2026-12-22 at the uncommitted change:
+
+- 469 tests passed for `accounts`, `core` and `submissions` on SQLite, with no failures.
+- 78 Playwright tests passed. The live browser test also passed against Django with an in-memory database: login, renewal and server-side sign-out for all three roles.
+- On a disposable PostgreSQL 16 container, since removed: the secrets script changed the password and the old one stopped working; the session migrations applied; 10 simultaneous uploads with a limit of 3 gave exactly 3 accepted. The `accounts` tests and the new upload-limit tests passed there. 11 older submission list tests could not run on PostgreSQL, because their shared test data breaks the existing completion-proof trigger. That is a limit of those tests and not of this change.
+- Ruff, Black, isort, TypeScript and Prettier were clean. Django reported no model changes without a migration.
+
+Owner runs on Windows at the same code, before it was committed:
+
+- **Full suite, 2026-12-22 (ended 23:29).** The console output was not saved. Pytest's saved cache lists 2,740 tests and 4 that did not pass: the three tests in `test_ingestion_sources_postgres.py`, and `test_only_aggregate_counts_enter_the_summary_and_digest` in the validation app. The passed and skipped counts are not recorded.
+- **Rerun of those 4 tests, 2026-12-23.** 4 passed in 38.75 seconds, with `TEST_SOURCE_DATABASE_URL` set to the CI value.
+- **Likely causes, not confirmed.** The source tests need that setting, which was probably missing in the full run. The validation test has a 180-second limit that keeps counting while the laptop sleeps, and Windows recorded a sleep from 23:02 to 23:08 that evening. No validation or ETL code changed.
+
+**NOT VERIFIED:** one uninterrupted full run without failures, Linux CI, the rollout on the real `dataxai` database and containers, the rebuilt worker image, and whether another device could reach the databases before the change. No independent review has been done.
+
+### Git
+
+The work was prepared on `fix/security-settings` in the temporary worktree `D:\dataxai-security-settings`. It is based on `11eae9c` (`docs/single-workspace`), which has since merged through PR #30 at `aefacd8`. The live site runs from `D:\dataxai`, so a separate folder was needed.

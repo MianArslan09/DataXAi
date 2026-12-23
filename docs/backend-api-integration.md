@@ -41,6 +41,7 @@ The contract identifier `api-10a-v1` is kept for compatibility. Development fold
 | A2 | POST | `/api/auth/token/refresh/` | Renew access (existing) | exists |
 | A3 | GET | `/api/auth/me/` | Identity, plus `full_name` and `business` | B1 |
 | A4 | GET | `/api/health/` | Health (existing) | exists |
+| A5 | POST | `/api/auth/logout/` | Cancel a session; body `{"refresh"}`, answers 200 `{}` | Security Gate 3 |
 | S1 | POST | `/api/submissions/` | Upload a file | B2 |
 | S2 | GET | `/api/submissions/` | List submissions | B2 |
 | S3 | GET | `/api/submissions/{submission_id}/` | Submission detail | B2 |
@@ -258,7 +259,11 @@ Envelope `{"error": {"code", "message"}}` from the existing handler; `submission
 | 409 | `idempotency_key_reused`, `receipt_not_ready` |
 | 413 | `file_too_large` |
 | 415 | `unsupported_media_type` |
+| 429 | `login_limited` (A1, with `Retry-After`), `upload_limit_reached` (S1) |
 | 503 | `uploads_not_configured` (the upload root is not set) |
+| 507 | `storage_full` (S1, too little free disk space) |
+
+**Addition, 2026-12-22 (Security Gates 2 and 3).** A5 and the 429 and 507 answers are new. A2 now also returns a new `refresh` token and cancels the old one, so clients must keep the new one. Other responses are unchanged. See [security settings](security-settings.md).
 
 ## 10. Worker runtime
 
@@ -276,6 +281,8 @@ Envelope `{"error": {"code", "message"}}` from the existing handler; `submission
 | `DATAXAI_BUSINESS_ID` / `DATAXAI_BUSINESS_NAME` | `dataxai-demo-store` / `DataXAi Demo Store` |
 | `SUBMISSIONS_UPLOAD_ROOT` | empty (uploads refused with 503) |
 | `SUBMISSIONS_MAX_UPLOAD_BYTES` | 52,428,800 |
+| `SUBMISSIONS_DAILY_MAX_UPLOADS` / `_DAILY_MAX_BYTES` | 50 / 1,073,741,824 per user in 24 hours |
+| `SUBMISSIONS_MIN_FREE_BYTES` | 2,147,483,648 |
 | `SUBMISSIONS_XLSX_MAX_ENTRIES` / `_MAX_UNCOMPRESSED_BYTES` / `_MAX_COMPRESSION_RATIO` | 10,000 / 524,288,000 / 200 |
 | `SUBMISSIONS_DISPATCH` | `db_poll` |
 | `SUBMISSIONS_CLAIM_TTL_SECONDS` | 3,600 |
