@@ -134,13 +134,13 @@ export class DjangoAuth implements AuthService {
   }
 
   async login(username: string, password: string) {
-    this.logout()
+    this.clear()
     const generation = this.generation
     return this.accept(await request('/api/auth/token/', post({ username, password })), generation)
   }
 
   private expire(reason: string) {
-    this.logout()
+    this.clear()
     this.listener?.(null, reason)
   }
 
@@ -150,7 +150,12 @@ export class DjangoAuth implements AuthService {
     const refresh = this.refresh
     if (!refresh) return Promise.reject(new Error(expired))
     this.refreshing = request('/api/auth/token/refresh/', post({ refresh }))
-      .then((pair) => this.accept(pair, generation, refresh))
+      .then((pair) => {
+        // Signed out while renewing: cancel the replacement token too.
+        if (generation !== this.generation && typeof pair.refresh === 'string')
+          this.cancel(pair.refresh)
+        return this.accept(pair, generation, refresh)
+      })
       .then((user) => {
         this.assertCurrent(generation)
         this.listener?.(user)
@@ -197,7 +202,17 @@ export class DjangoAuth implements AuthService {
     return Math.max(500, this.expires - Date.now() - 15000)
   }
 
+  /** Cancel a session on the server. Signing out here never waits for it or fails. */
+  private cancel(refresh: string) {
+    request('/api/auth/logout/', { ...post({ refresh }), keepalive: true }).catch(() => undefined)
+  }
+
   logout() {
+    if (this.refresh) this.cancel(this.refresh)
+    this.clear()
+  }
+
+  private clear() {
     this.generation++
     this.access = ''
     this.refresh = ''

@@ -25,10 +25,12 @@ data/online_retail_II.xlsx
 
 ```bash
 git clone <your-repo-url> dataxai && cd dataxai
-cp .env.example .env          # fill in a real DJANGO_SECRET_KEY and GROQ_API_KEY
+cp .env.example .env          # set DJANGO_SECRET_KEY, POSTGRES_PASSWORD and the other blank values
 docker compose up -d --build
 docker compose exec web python manage.py createsuperuser
 ```
+
+Django refuses to start with a missing or sample secret key. See [security settings](docs/security-settings.md).
 
 Then visit:
 - `http://localhost/api/health/` — should return `{"status": "ok", "database": true}`

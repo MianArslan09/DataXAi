@@ -56,6 +56,8 @@ test('real Django health, token, identity and refresh through the React API adap
       expect(refreshed.status()).toBe(200)
       await expect(page.getByRole('navigation')).toBeVisible()
     }
+    const ended = page.waitForResponse((r) => r.url().endsWith('/api/auth/logout/'))
     await logout(page)
+    expect((await ended).status()).toBe(200)
   }
 })

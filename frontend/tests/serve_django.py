@@ -20,9 +20,10 @@ def main():
     os.environ["DJANGO_SECRET_KEY"] = secrets.token_hex(40)
     settings.DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}
     settings.ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
-    settings.SIMPLE_JWT = {"ACCESS_TOKEN_LIFETIME": timedelta(seconds=21)}
+    settings.SIMPLE_JWT = {**settings.SIMPLE_JWT, "ACCESS_TOKEN_LIFETIME": timedelta(seconds=21)}
     django.setup()
     call_command("migrate", "accounts", verbosity=0)
+    call_command("migrate", "token_blacklist", verbosity=0)
     for role in ["admin", "data_engineer", "business_analyst"]:
         get_user_model().objects.create_user(username=role, password="fixture-only", role=role)
     with make_server("127.0.0.1", 8193, get_wsgi_application()) as server:

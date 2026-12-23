@@ -3,7 +3,12 @@
 Full hardening pass happens in Volume 15 - this is the floor, not the ceiling.
 """
 
+from config.secret_checks import private_database_password, private_secret_key
+
 from .base import *  # noqa: F401,F403
+
+SECRET_KEY = private_secret_key(SECRET_KEY)  # noqa: F405
+private_database_password(DATABASES["default"]["PASSWORD"])  # noqa: F405
 
 DEBUG = False
 

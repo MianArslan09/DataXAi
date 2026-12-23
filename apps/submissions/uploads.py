@@ -10,6 +10,7 @@ import hashlib
 import os
 import re
 import secrets
+import shutil
 import uuid
 import zipfile
 from pathlib import Path
@@ -21,6 +22,7 @@ from .exceptions import (
     FileTooLarge,
     InvalidXlsx,
     NoFileUploaded,
+    StorageFull,
     UnsupportedFileType,
     UploadsNotConfigured,
     XlsxLimitsExceeded,
@@ -98,6 +100,12 @@ def upload_root() -> Path:
     if not root or not Path(root).is_absolute() or not Path(root).is_dir():
         raise UploadsNotConfigured()
     return Path(root)
+
+
+def require_free_space(root: Path) -> None:
+    """Refuse an upload before reading it when the disk is nearly full (507)."""
+    if shutil.disk_usage(root).free < settings.SUBMISSIONS_MIN_FREE_BYTES:
+        raise StorageFull()
 
 
 def stored_file_path(root: Path, storage_path: str) -> Path:

@@ -551,3 +551,45 @@ def test_a_queued_execution_is_shown_without_a_receipt(seller, one_of_each_state
 
     assert body["processing_state"] == "QUEUED"
     assert body["execution"]["receipt_available"] is False
+
+
+# --- Upload limits (Security Gate 2) -------------------------------------------
+
+
+def test_the_daily_upload_count_is_limited_per_user(root, seller, other_seller, settings):
+    settings.SUBMISSIONS_DAILY_MAX_UPLOADS = 2
+    key = uuid.uuid4()
+    assert upload(client_for(seller), key=key).status_code == 201
+    assert upload(client_for(seller)).status_code == 201
+    stored = leftovers(root)
+
+    refused = upload(client_for(seller))
+
+    assert refused.status_code == 429
+    assert error_code(refused) == "upload_limit_reached"
+    assert leftovers(root) == stored
+    # A network retry of an accepted upload still gets its original answer.
+    assert upload(client_for(seller), key=key).status_code == 200
+    assert upload(client_for(other_seller)).status_code == 201
+
+
+def test_the_daily_upload_size_is_limited(root, seller, settings):
+    settings.SUBMISSIONS_DAILY_MAX_BYTES = 2 * len(CSV)
+    assert upload(client_for(seller)).status_code == 201
+    assert upload(client_for(seller)).status_code == 201
+    assert error_code(upload(client_for(seller))) == "upload_limit_reached"
+
+
+def test_uploads_older_than_a_day_are_not_counted(root, seller, settings):
+    settings.SUBMISSIONS_DAILY_MAX_UPLOADS = 1
+    assert upload(client_for(seller)).status_code == 201
+    Submission.objects.update(created_at=timezone.now() - timedelta(hours=25))
+    assert upload(client_for(seller)).status_code == 201
+
+
+def test_uploads_stop_before_the_disk_is_full(root, seller, settings):
+    settings.SUBMISSIONS_MIN_FREE_BYTES = 2**62
+    response = upload(client_for(seller))
+    assert response.status_code == 507
+    assert error_code(response) == "storage_full"
+    assert leftovers(root) == []

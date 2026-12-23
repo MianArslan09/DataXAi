@@ -388,3 +388,9 @@ The next proposed API work covers the Admin user directory, account creation and
 Volume 5 merged through [PR #29](https://github.com/MianArslan09/DataXAi/pull/29) at `df14a4d`, and Linux CI passed. Development now continues in one folder, `D:\dataxai`. See the [December 22 project-state record](PROJECT_STATE.md#2026-12-22--volume-5-integration-and-single-workspace).
 
 Volume 6 stays closed until the owner authorizes it. The Admin account-management API and the column-mapping proposal above also await owner decisions.
+
+## 2026-12-22 — Security Gates 1 to 3
+
+The owner approved three security gates: secrets and database access, login and upload limits, and server-side sign-out. They are implemented and tested, and the owner accepted them on 2026-12-23. Git integration and rollout are pending. See the [project-state record](PROJECT_STATE.md#2026-12-22--security-gates-1-to-3) and the [rollout steps](security-settings.md#5-rollout-on-the-owners-computer).
+
+HTTPS and the remaining production hardening stay in Volume 15.

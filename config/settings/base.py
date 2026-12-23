@@ -6,6 +6,7 @@ layered-architecture rationale behind the apps/ split below.
 """
 
 import sys
+from datetime import timedelta
 from pathlib import Path
 
 from decouple import Csv, config
@@ -18,7 +19,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 # e.g. INSTALLED_APPS = [..., "etl", "healing", ...] not "apps.etl".
 sys.path.insert(0, str(BASE_DIR / "apps"))
 
-SECRET_KEY = config("DJANGO_SECRET_KEY", default="dev-insecure-change-me-in-prod-please-really-do")
+# No built-in fallback: dev and prod refuse a missing or published key (config/secret_checks.py).
+SECRET_KEY = config("DJANGO_SECRET_KEY", default="")
 DEBUG = config("DJANGO_DEBUG", default=False, cast=bool)
 ALLOWED_HOSTS = config("DJANGO_ALLOWED_HOSTS", default="localhost,127.0.0.1", cast=Csv())
 
@@ -34,6 +36,7 @@ DJANGO_APPS = [
 THIRD_PARTY_APPS = [
     "rest_framework",
     "rest_framework_simplejwt",
+    "rest_framework_simplejwt.token_blacklist",  # cancelled logins (Security Gate 3)
     "django_celery_beat",
 ]
 
@@ -93,7 +96,7 @@ DATABASES = {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": config("POSTGRES_DB", default="dataxai"),
         "USER": config("POSTGRES_USER", default="dataxai"),
-        "PASSWORD": config("POSTGRES_PASSWORD", default="dataxai"),
+        "PASSWORD": config("POSTGRES_PASSWORD", default=""),
         "HOST": config("POSTGRES_HOST", default="db"),
         "PORT": config("POSTGRES_PORT", default="5432"),
     }
@@ -122,6 +125,10 @@ DATAXAI_BUSINESS_NAME = config("DATAXAI_BUSINESS_NAME", default="DataXAi Demo St
 # Empty means uploads are refused until it is configured.
 SUBMISSIONS_UPLOAD_ROOT = config("SUBMISSIONS_UPLOAD_ROOT", default="")
 SUBMISSIONS_MAX_UPLOAD_BYTES = config("SUBMISSIONS_MAX_UPLOAD_BYTES", default=52_428_800, cast=int)
+# Security Gate 2: per user in any 24 hours, and the free disk space uploads must leave.
+SUBMISSIONS_DAILY_MAX_UPLOADS = config("SUBMISSIONS_DAILY_MAX_UPLOADS", default=50, cast=int)
+SUBMISSIONS_DAILY_MAX_BYTES = config("SUBMISSIONS_DAILY_MAX_BYTES", default=1_073_741_824, cast=int)
+SUBMISSIONS_MIN_FREE_BYTES = config("SUBMISSIONS_MIN_FREE_BYTES", default=2_147_483_648, cast=int)
 SUBMISSIONS_XLSX_MAX_ENTRIES = config("SUBMISSIONS_XLSX_MAX_ENTRIES", default=10_000, cast=int)
 SUBMISSIONS_XLSX_MAX_UNCOMPRESSED_BYTES = config(
     "SUBMISSIONS_XLSX_MAX_UNCOMPRESSED_BYTES", default=524_288_000, cast=int
@@ -141,6 +148,15 @@ SUBMISSIONS_QUEUED_RECOVERY_SECONDS = config(
 )
 
 AUTH_USER_MODEL = "accounts.User"
+
+# Security Gate 2: failed logins allowed in each window (apps/accounts/login_limits.py).
+AUTHENTICATION_BACKENDS = ["accounts.login_limits.LoginLimitBackend"]
+LOGIN_LIMIT_WINDOW_SECONDS = 900
+LOGIN_LIMIT_ACCOUNT_AND_ADDRESS = 10
+LOGIN_LIMIT_ADDRESS = 50
+LOGIN_LIMIT_ACCOUNT = 100
+# How many of our own proxies set X-Forwarded-For. 0 ignores the header.
+TRUSTED_PROXY_COUNT = config("TRUSTED_PROXY_COUNT", default=0, cast=int)
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
@@ -170,6 +186,17 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "core.exceptions.custom_exception_handler",
 }
 
+# Security Gate 3: each renewal replaces the refresh token and cancels the old one, and a
+# password change ends every session of that account.
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=5),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
+    "CHECK_REVOKE_TOKEN": True,
+    "TOKEN_REFRESH_SERIALIZER": "accounts.serializers.SessionRefreshSerializer",
+}
+
 # Celery - broker/result backend is Redis, matching Table 8's Docker Compose stack.
 REDIS_URL = config("REDIS_URL", default="redis://cache:6379/0")
 CELERY_BROKER_URL = REDIS_URL
@@ -188,13 +215,26 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": 30.0,
         "options": {"expires": 25},
     },
+    "accounts-flush-expired-tokens": {
+        "task": "accounts.flush_expired_tokens",
+        "schedule": 3600.0,
+        "options": {"expires": 3000},
+    },
 }
 
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.redis.RedisCache",
         "LOCATION": config("REDIS_CACHE_URL", default="redis://cache:6379/1"),
-    }
+        # Fail quickly: a login must not wait long for an unavailable cache.
+        "OPTIONS": {"socket_connect_timeout": 1, "socket_timeout": 1},
+    },
+    # Login limits count here while Redis is unavailable.
+    "login_limits_fallback": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "login-limits-fallback",
+        "OPTIONS": {"MAX_ENTRIES": 10_000},
+    },
 }
 
 # M6 - Groq. Model IDs updated per Volume 1 Section 1.5 (llama-3.x deprecated

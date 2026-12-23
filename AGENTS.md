@@ -449,3 +449,12 @@ Volume 5 is merged through PR #29 at `df14a4d`, and Linux CI passed on the PR an
 - Do not rebuild the worker image as part of other work. Treat a rebuild as its own approved step and keep the previous image.
 - When Django runs on Windows, `REDIS_URL` must use `127.0.0.1`. With `cache`, jobs wait for the recovery sweep instead of starting at once.
 - Keep backups, evidence and logs in `D:\DataXAi-Archive`, outside Git.
+
+## 2026-12-22 — Security Gates 1 to 3
+
+The owner approved Security Gate 1 (secrets and database access), Gate 2 (login and upload limits) and Gate 3 (server-side sign-out). They are implemented on `fix/security-settings` and FORMALLY OWNER ACCEPTED on 2026-12-23. Git integration and rollout are pending. See the [dated record](docs/PROJECT_STATE.md#2026-12-22--security-gates-1-to-3) and [security settings](docs/security-settings.md).
+
+- Never add a fallback value for a secret, and never commit a usable one. Add any published value to `config/secret_checks.py`.
+- Keep the databases and Redis published on `127.0.0.1` only. Never use the dev settings on a network.
+- Keep `LoginLimitBackend` as the only authentication backend. A second one would bypass the login limits.
+- Apply the `token_blacklist` migrations before running code that includes Security Gate 3.

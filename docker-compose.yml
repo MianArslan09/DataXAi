@@ -4,7 +4,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-dataxai}
       POSTGRES_USER: ${POSTGRES_USER:-dataxai}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dataxai}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -12,8 +12,9 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+    # Reachable only from this computer. Containers use the internal Compose network.
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
 
   cache:
     image: redis:7-alpine
@@ -41,8 +42,9 @@ services:
       POSTGRES_PASSWORD: ${SOURCE_POSTGRES_PASSWORD:?Set SOURCE_POSTGRES_PASSWORD in .env}
     volumes:
       - source_postgres_data:/var/lib/postgresql/data
+    # Reachable only from this computer.
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U dataxai_source"]
       interval: 5s
@@ -59,6 +61,9 @@ services:
     env_file: .env
     environment:
       DJANGO_SETTINGS_MODULE: config.settings.prod
+      # nginx adds the caller's address to X-Forwarded-For; login limits rely on it.
+      TRUSTED_PROXY_COUNT: "1"
+      REDIS_CACHE_URL: redis://cache:6379/1
       POSTGRES_HOST: db
       # Build the URL in Python so password special characters are encoded.
       SOURCE_DATABASE_URL: ""

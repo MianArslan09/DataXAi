@@ -2,11 +2,16 @@
 
 import os
 import uuid
+from datetime import timedelta
 from pathlib import Path
 
+from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
+from django.db.models import Count, Sum
+from django.utils import timezone
 
-from .exceptions import EmptyFile, IdempotencyKeyReused
+from .exceptions import EmptyFile, IdempotencyKeyReused, UploadLimitReached
 from .models import Submission
 from .uploads import (
     IncomingFile,
@@ -59,6 +64,23 @@ def _remove_stored(final: Path, created_dir: bool):
         pass
 
 
+def _require_within_daily_limit(user, new_bytes):
+    """Refuse an upload above the user's limit for the last 24 hours.
+
+    The user's row is locked until the transaction ends, so simultaneous uploads are
+    counted one after the other.
+    """
+    get_user_model().objects.select_for_update(no_key=True).get(pk=user.pk)
+    recent = Submission.objects.filter(
+        submitted_by=user, created_at__gt=timezone.now() - timedelta(hours=24)
+    ).aggregate(count=Count("pk"), size=Sum("size_bytes"))
+    if (
+        recent["count"] >= settings.SUBMISSIONS_DAILY_MAX_UPLOADS
+        or (recent["size"] or 0) + new_bytes > settings.SUBMISSIONS_DAILY_MAX_BYTES
+    ):
+        raise UploadLimitReached()
+
+
 def create_submission(*, user, incoming: IncomingFile, profile, client_request_id, root):
     """Store `incoming` as a new submission, or return the original for a repeated key.
 
@@ -84,6 +106,7 @@ def create_submission(*, user, incoming: IncomingFile, profile, client_request_i
         created_dir = False
         try:
             with transaction.atomic():
+                _require_within_daily_limit(user, incoming.size)
                 submission = Submission.objects.create(
                     id=submission_id,
                     submitted_by=user,
