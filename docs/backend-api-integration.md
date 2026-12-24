@@ -28,7 +28,7 @@ The contract identifier `api-10a-v1` is kept for compatibility. Development fold
 
 - Base path `/api/`. JSON (UTF-8) except the upload, which is `multipart/form-data`. Field names are snake_case. Resource IDs are UUID strings; user IDs are integers.
 - **Timestamps are UTC with `Z` and milliseconds**, for example `2026-12-11T05:12:03.412Z` (`core.serializer_fields.UTCDateTimeField`). The project `TIME_ZONE` stays `Asia/Karachi`.
-- Authentication: `Authorization: Bearer <access>` with the existing SimpleJWT defaults (access 5 minutes, refresh 1 day, no rotation, no blacklist). Logout is client-side; a refresh token stays valid until it expires (known limitation).
+- Authentication: `Authorization: Bearer <access>` with SimpleJWT (access 5 minutes, refresh 1 day). Since Security Gate 3, each renewal replaces the refresh token and signing out cancels it on the server. An access token that was already issued works until it expires.
 - The frontend reaches Django through the Vite proxy (`/api` → `http://127.0.0.1:8000`). No CORS change. The web process runs natively on Windows and never calls the ETL.
 - Every number the frontend shows comes from PostgreSQL through these endpoints. No count is computed, estimated or hardcoded by the frontend.
 - The accepted ETL is used only through its public services (`bind_file_ingestion`, `complete_bound_ingestion`, `activation_time`). No ETL file or migration is changed. Volume 5 results are not part of v1.

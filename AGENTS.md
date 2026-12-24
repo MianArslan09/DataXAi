@@ -458,3 +458,11 @@ The owner approved Security Gate 1 (secrets and database access), Gate 2 (login 
 - Keep the databases and Redis published on `127.0.0.1` only. Never use the dev settings on a network.
 - Keep `LoginLimitBackend` as the only authentication backend. A second one would bypass the login limits.
 - Apply the `token_blacklist` migrations before running code that includes Security Gate 3.
+
+## 2026-12-24 — Security rollout and worker rebuild
+
+Security Gates 1 to 3 are merged through PR #31 at `a7413cc`. Linux CI passed on the PR and on `main`. The rollout and the worker rebuild are finished and checked on the owner's computer. This supersedes the pending statements above, including the open browser token renewal item from Volume 10a. See the [dated record](docs/PROJECT_STATE.md#2026-12-24--security-rollout-and-worker-rebuild).
+
+- Keep `dataxai-worker:before-security` until the owner approves its removal. It is the way back from the current image.
+- Check free space on C: before rebuilding the worker. The last build made Docker's storage file about 6 GB bigger.
+- Leave `tmp_check_seller` and `tmp_check_manager` switched off. They own two test submissions.

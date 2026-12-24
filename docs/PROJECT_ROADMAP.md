@@ -394,3 +394,9 @@ Volume 6 stays closed until the owner authorizes it. The Admin account-managemen
 The owner approved three security gates: secrets and database access, login and upload limits, and server-side sign-out. They are implemented and tested, and the owner accepted them on 2026-12-23. Git integration and rollout are pending. See the [project-state record](PROJECT_STATE.md#2026-12-22--security-gates-1-to-3) and the [rollout steps](security-settings.md#5-rollout-on-the-owners-computer).
 
 HTTPS and the remaining production hardening stay in Volume 15.
+
+## 2026-12-24 — Security Gates 1 to 3 in use
+
+The security gates merged through [PR #31](https://github.com/MianArslan09/DataXAi/pull/31), and Linux CI passed. They now run on the owner's computer with a rebuilt worker. See the [project-state record](PROJECT_STATE.md#2026-12-24--security-rollout-and-worker-rebuild).
+
+The next work still needs an owner decision: the Admin account-management API, the column-mapping proposal or Volume 6.
