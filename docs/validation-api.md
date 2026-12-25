@@ -1,9 +1,9 @@
 # Validation API and Screens: Contract `validation-api-v1`
 
 Author: M Arslan Ahmad
-Version: Draft 1, 2026-12-24
+Version: 1, 2026-12-24. Formally accepted by the owner on 2026-12-25.
 Scope: starting the accepted Volume 5 validation engine from the browser and reading its results.
-Branch: `feat/validation-api`, based on `main` at `a7413cc`.
+Integration: PR #33, merged into `main` at `1b54486`.
 
 The engine, its rules (`rules-v1.1`) and its thresholds are unchanged. This work adds a request
 queue, four endpoints and the live screens. It repairs nothing and publishes nothing.
@@ -111,6 +111,7 @@ Logs: `D:\DataXAi-Archive\validation-api-2026-12-25`.
   was accepted, waited for the lease and completed with the same counts as the CSV.
 - **Roles, live:** the Seller got 403 on reading and starting, the Admin got 403 on starting and on
   flagged rows, and a start before the receipt was sealed got 409.
+- **Linux CI:** passed on `main` at `1b54486` on 2026-12-25, for the backend and the frontend.
 
-**NOT VERIFIED:** Linux CI for this branch, a worker image rebuilt with this code, the migration on
-the real `dataxai` database, and an independent review.
+**NOT VERIFIED:** a worker image rebuilt with this code, the migration on the real `dataxai`
+database, and an independent review.

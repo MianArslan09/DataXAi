@@ -400,3 +400,7 @@ HTTPS and the remaining production hardening stay in Volume 15.
 The security gates merged through [PR #31](https://github.com/MianArslan09/DataXAi/pull/31), and Linux CI passed. They now run on the owner's computer with a rebuilt worker. See the [project-state record](PROJECT_STATE.md#2026-12-24--security-rollout-and-worker-rebuild).
 
 The next work still needs an owner decision: the Admin account-management API, the column-mapping proposal or Volume 6.
+
+## 2026-12-25 — Validation API and screens integrated
+
+The Manager can run the Volume 5 validation engine from the website and read its results. The owner accepted this work on 2026-12-25, and it merged through [PR #33](https://github.com/MianArslan09/DataXAi/pull/33). The rollout to the owner's computer is pending. See the [project-state record](PROJECT_STATE.md#2026-12-25--validation-api-and-screens-accepted). Volume 6 still needs separate authorization.
