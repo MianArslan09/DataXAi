@@ -2,7 +2,7 @@
 
 Author: M Arslan Ahmad
 Date: 2026-12-22
-Scope: Security Gates 1 to 3. Evidence and status: [project state](PROJECT_STATE.md#2026-12-22--security-gates-1-to-3).
+Scope: Security Gates 1 to 3. Evidence and status: [implementation](PROJECT_STATE.md#2026-12-22--security-gates-1-to-3) and [rollout](PROJECT_STATE.md#2026-12-24--security-rollout-and-worker-rebuild).
 
 ## 1. Security Gate 1: secrets and database access
 
@@ -54,6 +54,8 @@ Failed logins are counted in 15-minute windows, on the API and the Django admin 
 
 ## 5. Rollout on the owner's computer
 
+**Finished on 2026-12-24.** The steps are kept for reference.
+
 Run these in `D:\dataxai` after the change is merged and `main` is up to date. Make sure no import is running, and stop Django first. Data volumes are kept throughout. **Never use `docker compose down -v`.**
 
 1. Stop the worker, then back up the database outside the repository.
@@ -70,7 +72,7 @@ Run these in `D:\dataxai` after the change is merged and `main` is up to date. M
    .\dataxaienv\Scripts\python.exe -m scripts.set_private_secrets --env-file D:\dataxai\.env
    ```
 
-3. In `D:\dataxai\.env`, set `REDIS_CACHE_URL=redis://127.0.0.1:6379/1`.
+3. In `D:\dataxai\.env`, set `POSTGRES_HOST=127.0.0.1` and `REDIS_CACHE_URL=redis://127.0.0.1:6379/1`.
 
 4. Recreate the database and Redis containers with the closed ports, then check them. Ports 5432, 5433 and 6379 must all show `127.0.0.1`.
 
@@ -91,7 +93,7 @@ Run these in `D:\dataxai` after the change is merged and `main` is up to date. M
    docker compose -p dataxai up -d --no-deps --no-build worker
    ```
 
-7. As a separate approved step, rebuild the worker image and keep the old one. Until then the worker neither enforces Gate 1 nor deletes expired token records.
+7. As a separate approved step, rebuild the worker image and keep the old one. Until then the worker neither enforces Gate 1 nor deletes expired token records. Check free space on C: first, because the build can make Docker's storage file about 6 GB bigger.
 
    ```powershell
    docker tag dataxai-worker dataxai-worker:before-security
