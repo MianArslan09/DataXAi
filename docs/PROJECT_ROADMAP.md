@@ -394,3 +394,24 @@ Volume 6 stays closed until the owner authorizes it. The Admin account-managemen
 The owner approved three security gates: secrets and database access, login and upload limits, and server-side sign-out. They are implemented and tested, and the owner accepted them on 2026-12-23. Git integration and rollout are pending. See the [project-state record](PROJECT_STATE.md#2026-12-22--security-gates-1-to-3) and the [rollout steps](security-settings.md#5-rollout-on-the-owners-computer).
 
 HTTPS and the remaining production hardening stay in Volume 15.
+
+## 2026-12-25 — Column mapping approved and step S1.1 accepted
+
+On 2026-12-24 the owner approved the column-mapping work as Stage 1 of the DataXAi Standard Sales Format, in steps S1.1 to S1.5. The 3 December proposal above keeps its original text. Where the approved decisions differ from its recommendations, the decisions apply:
+
+- Mapping records will live in `apps/submissions`, not `apps/etl`. The ETL receives a plain mapping object and needs no migration.
+- Customer ID may be declared "not supplied". So may the product code or the product name, as long as the other one is mapped. The product name may also be used as the code. Country is always "not supplied" for mapped files.
+- Unmapped columns are not staged. The original snapshot stays the bound source.
+- A line total without a unit price stops the import. No price is computed.
+
+Rename while reading, and the `file-parser-v2` recipe for mapped files only, were adopted as recommended.
+
+| Step | Content | Status |
+| --- | --- | --- |
+| S1.1 | The ETL reads CSV and XLSX files through a confirmed mapping | FORMALLY OWNER ACCEPTED on 2026-12-25; Git integration pending |
+| S1.2 | Mapping records, inspection and preview, the API and the `pk-retail` profile | Needs the owner's go-ahead |
+| S1.3 | Screens, the order-sheet template and a live run | Later |
+| S1.4 | Title rows and separate date and time columns | Only if needed |
+| S1.5 | `rules-v1.2` for a shop's return convention | A short design first |
+
+At the ETL level, S1.1 covers AC-1, AC-5 and the reading part of AC-4. For AC-2, three different layouts stage the same rows, row keys and totals. A mapped CSV is read as text, by decision, so its staged values can differ from the same data in a canonical CSV. AC-3, AC-6, AC-7 and the review step of AC-4 belong to S1.2. See the [project-state record](PROJECT_STATE.md#2026-12-25--standard-sales-format-step-s11-accepted) and the [contract](import-mapping-contract.md).

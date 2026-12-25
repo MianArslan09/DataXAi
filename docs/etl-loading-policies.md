@@ -240,3 +240,10 @@ Profile `pk-presentation` v1: `Asia/Karachi` (UTC+05:00), `DMY`, PKR. Cutoff 202
 | **Overlapping and cumulative exports** (Codex Gate 2 review). For each source: how cumulative exports, corrected re-exports and genuine duplicate lines are told apart. Acceptance example: a January file followed by a January–February file counts January exactly once. This affects every sales total, forecast and customer-value figure. | Before Volume 6 publication; needs an owner decision |
 | **Shop headers that differ from the template** (Codex Gate 2 review). Today a file with `Order No`, `SKU` or `Unit Cost` stops at the header check. A possible route is a preview where the shop confirms each column's meaning, saved as a versioned mapping, keeping the original columns and values. The shop must say whether a price column is the *selling price* or the *cost* before it is used for spend. | Future planning; D10 keeps 4.9 to the canonical template |
 | **Where prediction quality is measured** (Codex Gate 2 review). The synthetic dataset proves software behaviour. Its customer and demand patterns are the generator's own design choices, so a model can learn them. Forecast and customer-value quality claims should be measured on later, unseen periods of real data (UCI now, real shops later) and reported separately from synthetic results. | Volumes 8, 9 and 16 |
+
+**Note added 2026-12-25 on "Shop headers that differ from the template".** The owner approved this work on 2026-12-24 as Stage 1 of the DataXAi Standard Sales Format and accepted its first step, S1.1, on 2026-12-25. The ETL can now read a CSV or XLSX file through a confirmed column mapping ([contract](import-mapping-contract.md)). Two approved decisions differ from the route suggested in the row above:
+
+- Columns are renamed while the file is read. The original file stays the bound snapshot, but only mapped columns are staged.
+- A shop column that holds a line total, with no unit price, stops the import. No price is computed.
+
+The selling-price confirmation, preview and saved mapping versions are step S1.2. The rules in §2 to §9 are unchanged, and D10 still describes the presentation dataset.

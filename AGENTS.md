@@ -458,3 +458,14 @@ The owner approved Security Gate 1 (secrets and database access), Gate 2 (login 
 - Keep the databases and Redis published on `127.0.0.1` only. Never use the dev settings on a network.
 - Keep `LoginLimitBackend` as the only authentication backend. A second one would bypass the login limits.
 - Apply the `token_blacklist` migrations before running code that includes Security Gate 3.
+
+## 2026-12-25 — Standard Sales Format step S1.1 accepted
+
+On 2026-12-24 the owner approved Stage 1 of the DataXAi Standard Sales Format (steps S1.1 to S1.5) and its decisions. On 2026-12-25 the owner formally accepted S1.1: the ETL reads CSV and XLSX files through a confirmed column mapping. It is **IMPLEMENTED · TESTED · LOCALLY VERIFIED · POSTGRES VERIFIED** on Windows; Linux CI is NOT VERIFIED. See the [dated record](docs/PROJECT_STATE.md#2026-12-25--standard-sales-format-step-s11-accepted) and the [contract](docs/import-mapping-contract.md). The work is uncommitted on `feat/etl-import-mapping`, and Git integration is pending.
+
+- Keep unmapped files on `file-parser-v1` byte for byte. Mapped files use `file-parser-v2`, which stores the mapping, its version and its digest. A retry or recovery reads the mapping from its stored recipe.
+- A confirmed mapping is never edited; a change creates a new version. The header must match exactly, including order.
+- Mapping only renames, selects and rearranges columns. Unmapped columns are not staged, and no value is computed or changed.
+- Logs, errors and the mapping's printed form may name Standard Format fields and give counts or positions. They never contain cell values or the shop's column names.
+- Do not change `CANONICAL_COLUMNS`, SER-v1, `AliasMapper`, `row-key-v1`, `interpretation-v2` or contract C8. `rules-v1.1` stays.
+- Step S1.2 (mapping records, preview, API and the `pk-retail` profile) starts only on the owner's "accepted, continue", on its own new branch after the owner approves it. Later steps keep their own gates.

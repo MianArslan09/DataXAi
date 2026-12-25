@@ -343,6 +343,7 @@ The manifest contains no personal data, because none exists.
 
 - **No city column.** The template has eight columns. A city or province column would be an extra column that the `AliasMapper` drops, and would need a template change. Cities exist only inside the generator (§2).
 - **No header mapping.** A different column layout remains a future enhancement (D10).
+  *Note added 2026-12-25:* the ETL can now read other layouts through a confirmed column mapping (import mapping step S1.1, [contract](import-mapping-contract.md)). This dataset still uses the canonical template. D10, the generated files and their answer keys are unchanged.
 - **No real data, people or businesses.** No names, phone numbers, CNICs, addresses or e-mail addresses. The shop name is the project's own (§2).
 - **No generated files in the repository.** Only a small fixture sample may be committed, if the owner approves it (decision O5).
 - **No change to ETL code.** This dataset is an input. Gate 4 is the separate, already-required change for unparseable values.

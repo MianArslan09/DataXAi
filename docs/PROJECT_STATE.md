@@ -2591,3 +2591,48 @@ Owner runs on Windows at the same code, before it was committed:
 ### Git
 
 The work was prepared on `fix/security-settings` in the temporary worktree `D:\dataxai-security-settings`. It is based on `11eae9c` (`docs/single-workspace`), which has since merged through PR #30 at `aefacd8`. The live site runs from `D:\dataxai`, so a separate folder was needed.
+
+## 2026-12-25 — Standard Sales Format step S1.1 accepted
+
+**IMPLEMENTED · TESTED · LOCALLY VERIFIED · POSTGRES VERIFIED · FORMALLY OWNER ACCEPTED on 2026-12-25. Linux CI NOT VERIFIED. Git integration pending.**
+
+On 2026-12-24 the owner approved the plan for the DataXAi Standard Sales Format and its import mapping, in five steps (S1.1 to S1.5), together with its decisions. This supersedes the "Proposed" status of the [3 December roadmap proposal](PROJECT_ROADMAP.md#2026-12-03--proposed-shop-specific-column-mapping-for-sales-imports). The owner authorized S1.1 the same day and accepted it on 2026-12-25 ("Accept S1.1"). The contract is in [import-mapping-contract.md](import-mapping-contract.md).
+
+### What was accepted
+
+S1.1 lets the ETL read a CSV or XLSX file that uses the shop's own column names, through a confirmed mapping passed in as a plain object. It adds no API, screen, profile, database record or migration.
+
+- `apps/etl/column_mapping.py` (new) defines the `column-mapping-v1` mapping. It holds the exact confirmed header, the shop column for each Standard Format field, the fields declared "not supplied", the "use the name as the code" choice, a version and a SHA-256 digest. It refuses missing, unknown, repeated or oversized parts.
+- The CSV and Excel readers and the snapshot CSV check take an optional mapping. A mapped file must have exactly the confirmed header, in the same order, on every selected sheet. Mapped CSV cells are read as text. Only mapped columns are staged, chosen by position, under the eight internal names. The optional fields `unit`, `order_status`, `discount`, `city` and `payment_method` become extra columns. Country is always blank for mapped files.
+- `CsvScope` and `ExcelScope` gain `mapping=None` as their last field. Unmapped files keep `file-parser-v1` byte for byte. Mapped files use `file-parser-v2`, which stores the mapping, its version and its digest in the bound recipe. Binding verification rebuilds the mapping from the stored recipe, so a retry or recovery uses its own mapping.
+- `CANONICAL_COLUMNS`, SER-v1, `AliasMapper`, `row-key-v1`, `interpretation-v2`, contract C8 and `rules-v1.1` are unchanged.
+
+### Evidence
+
+- **Before the change.** On 2026-12-24, before changing any code, Claude recorded the recipe text, the fingerprints of all 11 staged batches and their row-key digests for the existing fixtures at `main` `a7413cc`. After the change all of them matched. The record is in `D:\DataXAi-Archive\import-mapping-s1.1\`, outside Git, and the same values are pinned in `test_column_mapping.py`.
+- **Quick checks by Claude, 2026-12-24, Windows, SQLite.** 431 passed with 1 allowed skip, across the new tests and the reader, snapshot, row-key and upload-worker tests. Ruff, Black, isort and the whitespace check passed.
+- **Runs by Claude at the owner's request, 2026-12-25, Windows.** PostgreSQL was required (`DATAXAI_REQUIRE_STAGING_POSTGRES=1`), and `TEST_SOURCE_DATABASE_URL` used the CI value. The logs are in the owner's Downloads folder (`s1.1-*`).
+
+| Check | Result |
+| --- | --- |
+| Focused run: `test_column_mapping.py`, `test_column_mapping_postgres.py`, `test_ingestion_completion.py`, `test_source_snapshots.py` | 171 passed, 1 allowed skip (POSIX directory fsync), 61 s |
+| Full suite | 2,818 collected: 2,775 passed, 43 allowed skips, 0 failures, 0 errors, in 26 min 40 s |
+| Skip checker with `ci/allowed_skips_windows.txt` | RESULT: PASS |
+| `manage.py check` and `makemigrations --check --dry-run` | No issues; no changes detected |
+
+The full suite includes the 78 new tests: 73 without a database and 5 on PostgreSQL. It also includes the Security Gate code merged through PR #31. It ran that code together with the uncommitted S1.1 change, so it is not a run of `a7413cc` alone.
+
+**Review.** Self-review by Claude only. No independent review was done for this step.
+
+### Limits
+
+- Nothing passes a mapping yet. The upload worker still builds unmapped scopes, so live imports behave as before. Saving mappings, the preview and the API are S1.2.
+- Until S1.2, a mapping refusal reaching the worker would be reported as `malformed_source`.
+- A mapped CSV is staged as text, by decision. A canonical CSV is still read with inferred types, so the same data can stage differently in the two forms. For example, a code column holding only `00123` and `00456` becomes the numbers 123 and 456 in a canonical CSV, but keeps its leading zeros in a mapped one. S1.1 compares mapped layouts with each other, not with a canonical-header file.
+- PostgreSQL sources still need the canonical column names.
+- Title rows above the header and separate date and time columns (S1.4) are not covered, and neither is a shop's own return convention (S1.5).
+- Linux CI and the live Docker worker are NOT VERIFIED for this change.
+
+### Git
+
+The work is uncommitted on `feat/etl-import-mapping`, created from `main` at `a7413cc`. The owner approves the separate code and documentation commits, the push and the PR.

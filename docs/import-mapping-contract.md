@@ -1,0 +1,166 @@
+# Import mapping contract
+
+**Status (2026-12-25): Stage 1, step S1.1 is IMPLEMENTED, TESTED, LOCALLY VERIFIED and POSTGRES VERIFIED on Windows. At the owner's request, Claude ran the focused run (171 passed, 1 allowed skip), the full suite (2,775 passed, 43 allowed skips, 0 failures, 0 errors), the skip checker and the Django checks on 2026-12-25. Linux CI is NOT VERIFIED. FORMALLY OWNER ACCEPTED on 2026-12-25.** Steps S1.2 (saving, preview and API) and S1.3 (screens) are not built yet. This document grows with each step.
+
+## 1. Why this exists
+
+Every shop names its columns differently. A Pakistani POS export may say `Bill No`, `Qty` and `Rate`, where DataXAi expects `Invoice`, `Quantity` and `Price`. Before this work, DataXAi refused any file without its eight exact column names.
+
+With a **column mapping**, the shop tells DataXAi once what each column means. A person confirms it. DataXAi saves it, locks it to the import and reuses it for the next file with the same layout. Only the column names change on the way in. The values stay exactly as the shop wrote them.
+
+## 2. DataXAi Standard Sales Format, version 1
+
+One row is one line of an order. The same product may appear twice in one order.
+
+| Field | Need | Staged column | Why we have it |
+| --- | --- | --- | --- |
+| `order_id` | Required | `Invoice` | Groups an order; helps find repeats |
+| `order_datetime` | Required | `InvoiceDate` | Weekly sales; customer history |
+| `product_code` | Code or name | `StockCode` | Product demand |
+| `product_name` | Code or name | `Description` | Readable name; product matching |
+| `quantity` | Required | `Quantity` | Demand and spend; negative is a return |
+| `unit_price` | Required | `Price` | Spend; the selling price for one unit |
+| `customer_id` | Optional, must be declared | `Customer ID` | Customer value; blank means guest |
+| `unit` | Optional | `unit` | Piece, suit or metre |
+| `order_status` | Optional | `order_status` | Completed, returned or cancelled |
+| `discount` | Optional | `discount` | Kept as received; not used in calculations yet |
+| `city` | Optional | `city` | Demand by area |
+| `payment_method` | Optional | `payment_method` | COD or prepaid |
+
+Staging keeps the eight internal column names (`Invoice` … `Country`) so that every later step works unchanged. The Standard Format names are what people see. `Country` is not a Standard Format field: a mapped file always stages it blank. City never goes into `Country`.
+
+A blank cell never stops an import. Validation reports it later.
+
+## 3. The mapping
+
+The mapping is a small, frozen object, `ColumnMapping` in `apps/etl/column_mapping.py` (contract `column-mapping-v1`). It holds:
+
+| Part | Meaning |
+| --- | --- |
+| `header` | The file's exact column names, in order, as confirmed. |
+| `fields` | Which shop column supplies each mapped Standard Format field. |
+| `not_supplied` | Fields the shop declares it does not have: `customer_id`, `product_code` or `product_name`. |
+| `product_code_from_name` | "Use the name as the code", for a shop with product names only. |
+| `version` | The mapping record's version number. A confirmed version is never edited; a change makes a new version (S1.2). |
+| `digest` | SHA-256 of the canonical JSON of everything above except `version`. Equal content always gives an equal digest. |
+
+### 3.1 Rules checked when a mapping is built
+
+| Rule | Refusal `reason` |
+| --- | --- |
+| `order_id`, `order_datetime`, `quantity` and `unit_price` must each be mapped. | `field_required` |
+| At least one of `product_code` and `product_name` must be mapped. | `field_required` |
+| `customer_id`, `product_code` and `product_name` must each be mapped, declared not supplied, or (product code only) taken from the name. | `declaration_missing` |
+| Only those three fields can be declared not supplied, and a field cannot be both mapped and declared. | `declaration_invalid` |
+| "Use the name as the code" needs the name mapped and the code neither mapped nor declared. | `declaration_invalid` |
+| Two shop columns cannot supply one field. | `field_repeated` |
+| One shop column cannot supply two fields. (Copying the name into the code uses the declaration above, not a second mapping.) | `column_reused` |
+| A mapped column must be in the confirmed header. | `column_not_in_header` |
+| Only Standard Format fields can be named. | `field_unknown` |
+| The header has 1 to 512 columns, each with a non-blank name of at most 255 characters and no NUL character. | `header_invalid` |
+| No two columns share a name. | `header_repeated` |
+| The mapping's JSON is at most 12,000 characters, so the whole parser recipe fits the 16,384-character database limit. | `too_large` |
+| The version is a whole number from 1 to 2,147,483,647. | `version_invalid` |
+
+There is no rule that computes a unit price from a line total. If a shop has only a line total, `unit_price` cannot be mapped and the import is refused. DataXAi never divides.
+
+### 3.2 What applying a mapping does
+
+Applying a mapping only renames, selects and rearranges columns:
+
+- Each staged column is taken **by position** from the shop column the mapping names. An unmapped shop column can never reach a staged column, even one called `Price`.
+- Unmapped shop columns are not staged. They stay only in the retained original file, and their names stay in the mapping's `header`.
+- Declared fields and `Country` are staged blank, using the reader's own blank value.
+- With "use the name as the code", `StockCode` is a copy of `Description`.
+- Columns come in this order: the eight internal columns, then the mapped optional fields in the table order above.
+- No value is changed, trimmed, rounded, guessed or dropped, and no row is added or removed.
+
+## 4. How mapped files are read
+
+The original file is captured once as an unchanged snapshot (Volume 4.5.3b). Renaming happens **while reading that snapshot**, so the proof runs straight from the shop's own file to the staged rows. No converted copy of the file is made.
+
+**Header.** The file's header must equal the confirmed `header` exactly: the same names, spelling, spaces and order. An added, removed, renamed or moved column is refused with reason `header_changed`, naming the first differing column position. The layout must then be confirmed again. For CSV the check uses the raw header bytes, before pandas renames repeated names. For XLSX every selected worksheet must have the confirmed header.
+
+**CSV cells are read as text.** Mapped CSV files use `dtype=str, keep_default_na=False, na_values=[""]`. Only an empty cell is blank. `00123` stays `00123`, `NA` stays `NA`, `Rs. 1,250` stays `Rs. 1,250` and spaces are kept. A mapped CSV can only be read through `open_snapshot_csv`, the path with the raw header check. Unmapped CSV files keep pandas' default reading, unchanged.
+
+**XLSX cells keep their native types**, exactly as for unmapped files. Each batch is built as before and then mapped.
+
+Because values are untouched, today's interpretation limits still apply after mapping. For example, a CSV price `Rs. 1,250` cannot be read as a price, and `04/03/2025 14:05` is not a supported date format. Mapping does not fix values. Those rows are reported, not repaired.
+
+## 5. The parser recipe and locking
+
+Every file import stores a **parser recipe** in its binding (`IngestionCompletionProof.parser_recipe`). The binding digest covers it, and the database refuses any later change.
+
+- **Unmapped files** keep `file-parser-v1` byte for byte. Existing receipts, row keys and validation results stay valid.
+- **Mapped files** use `file-parser-v2`: the v1 members, the text-cell options for CSV, and `mapping`, `mapping_digest` and `mapping_version`.
+
+Example for an invented POS export with no customer codes:
+
+```json
+{
+  "contract": "file-parser-v2",
+  "delimiter": ",",
+  "dtype": "str",
+  "encoding": "utf-8",
+  "engine": "pandas-c-text",
+  "header": "infer",
+  "keep_default_na": false,
+  "mapping": {
+    "contract": "column-mapping-v1",
+    "fields": {
+      "order_datetime": "Bill Date",
+      "order_id": "Bill No",
+      "product_code": "Item Code",
+      "product_name": "Item",
+      "quantity": "Qty",
+      "unit_price": "Rate"
+    },
+    "header": ["Bill No", "Bill Date", "Item Code", "Item", "Qty", "Rate", "Amount", "Mobile"],
+    "not_supplied": ["customer_id"],
+    "product_code_from_name": false
+  },
+  "mapping_digest": "fa6f2af3ab77bcee5fd033d3a6b2586fcd29b46e57ab2bf6f8767a512a467daf",
+  "mapping_version": 1,
+  "na_values": [""],
+  "numpy": "2.5.3",
+  "pandas": "2.3.3",
+  "python": "3.12.10"
+}
+```
+
+Here `Amount` (a line total) and `Mobile` (a phone number) are not imported.
+
+**A retry uses the mapping it was bound with.** Completion, sealing and receipt checks rebuild the mapping from the stored recipe, never from the newest version, and refuse any recipe that does not rebuild to the same bytes. Binding the same import again with a different mapping, or with none, is refused as a conflicting binding.
+
+`CsvScope` and `ExcelScope` in `apps/etl/ingestion_completion.py` take the mapping as an optional last field, `mapping=None`.
+
+## 6. Privacy
+
+- Error messages and ETL logs name DataXAi fields, counts and column positions only. They never contain a cell value or a shop column name. In a file without a heading row the "column names" would be a real sale.
+- A mapping's printed form shows only its version, column count and the start of its digest.
+- Unmapped columns such as phone numbers, names and addresses are never staged.
+- The shop's column names are stored in the parser recipe, because the recipe is the proof of what was confirmed.
+
+## 7. What does not change
+
+`CANONICAL_COLUMNS`, the `SourceBatch` contract, SER-v1, the 4.3.1 `AliasMapper`, `row-key-v1`, `interpretation-v2`, the validation hand-off contract C8, `rules-v1.1`, `proof_version` 1 and the database schema. No migration is added. Row keys still use only the eight internal columns, so optional fields never change a row key. Later volumes can read the optional columns by row position through `load_source_batch`, as C8 already allows. PostgreSQL sources keep the requirement that the table already uses the internal names.
+
+## 8. Not covered yet
+
+| Item | Step |
+| --- | --- |
+| Saving mappings, preview, suggestions, confirmation and the API | S1.2 |
+| The `pk-retail` profile for uploads and validation | S1.2 |
+| Refusing an order number that starts with `C` for a shop that does not use the `C` convention | S1.2 (worker check), then S1.5 |
+| Screens, order-sheet template and live run | S1.3 |
+| Title rows above the header, and separate date and time columns | S1.4 (only if needed) |
+| The shop's declared return convention in validation (`rules-v1.2`) | S1.5 |
+
+## 9. Tests
+
+| File | Covers | Status |
+| --- | --- | --- |
+| `apps/etl/tests/test_column_mapping.py` | Three invented layouts give the same rows, row keys and totals in CSV and in XLSX; unmapped files equal values recorded before the change; values staged exactly; no leaking; every refusal; several sheets; changed headers; the locked recipe; extra fields; privacy | TESTED on Windows, 2026-12-24 and again in the full suite on 2026-12-25 |
+| `apps/etl/tests/test_column_mapping_postgres.py` | Mapped CSV and XLSX bind, complete, seal and are recognised again; the binding locks the mapping; an interrupted import resumes with its own mapping; nothing personal is stored or logged | POSTGRES VERIFIED on Windows, 2026-12-25 (5 of 5 passed, run by Claude at the owner's request) |
+
+The values recorded before the change were taken with the code at `main` `a7413cc`. The record is kept outside the repository in `D:\DataXAi-Archive\import-mapping-s1.1\`.

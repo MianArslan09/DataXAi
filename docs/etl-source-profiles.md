@@ -30,6 +30,8 @@ Rules for every entry:
 | Customer identifier | The field, what counts as blank, and whether it is personal data (D6) |
 | Header layout | Whether it matches the eight canonical headers (`CANONICAL_COLUMNS`) |
 
+**Note added 2026-12-25.** Since import mapping step S1.1 (owner accepted on 2026-12-25), a CSV or XLSX file with other headers can be read through a confirmed column mapping ([contract](import-mapping-contract.md)). The mapping belongs to the import, not to a profile, so no profile entry or version changed. The entries below keep their header layouts. A new profile, `pk-retail`, is planned for step S1.2 and will be added as a new entry.
+
 ### 1.2 How a profile reaches the code today
 
 The timezone and date order already have a runtime form: `SourceDateProfile(name, date_order, timezone, provenance)` in `apps/etl/transforms/date_contract.py`. A configured setting requires a nonblank provenance. The other properties (currency, return convention, non-product list, customer identifier) have **no runtime form yet**. Volumes 5–9 enforce them, as the policies document states. This register defines them; Gate 2 adds no production code.
