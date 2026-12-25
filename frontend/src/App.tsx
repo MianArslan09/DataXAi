@@ -5,13 +5,14 @@ import { dashboardPath } from './auth/roleAdapter'
 import { Card, Empty, Heading, LinkButton } from './components/ui'
 import { Shell } from './components/Shell'
 import { WorkspaceProvider } from './components/Workspace'
-import { submissionApi, workspaceService } from './services/providers'
+import { submissionApi, validationApi, workspaceService } from './services/providers'
 import { navigation, supportsImportPage } from './routes'
 import { Admin } from './pages/Admin'
 import { Manager } from './pages/Manager'
 import { Seller } from './pages/Seller'
 import { Login } from './pages/Login'
 import { ImportWorkspace } from './pages/ImportWorkspace'
+import { Validation } from './pages/Validation'
 
 function subscribe(cb: () => void) {
   window.addEventListener('hashchange', cb)
@@ -46,6 +47,13 @@ export function App() {
           <Heading title="Access denied" sub="This page is outside your workspace." />
           <LinkButton to={'#' + defaultPath}>Return to dashboard</LinkButton>
         </>
+      ) : validationApi && user.businessId && slug === 'validation' ? (
+        <Validation
+          key={JSON.stringify([user.userId, user.businessId, user.appRole, query])}
+          user={user}
+          selected={new URLSearchParams(query).get('id')}
+          api={validationApi}
+        />
       ) : submissionApi && user.businessId && supportsImportPage(user.appRole, slug) ? (
         <ImportWorkspace
           key={JSON.stringify([user.userId, user.businessId, user.appRole, slug, query])}

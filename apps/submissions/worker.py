@@ -98,19 +98,24 @@ def _owned(execution_id, token):
 
 
 class Heartbeat(threading.Thread):
-    """Refreshes heartbeat_at while the job runs; stops for good once ownership is lost."""
+    """Refreshes heartbeat_at while the job runs; stops for good once ownership is lost.
 
-    def __init__(self, execution_id, token, interval):
+    `owned(job_id, token)` selects the job's row; validation jobs pass their own.
+    """
+
+    def __init__(self, execution_id, token, interval, owned=_owned, label="Execution"):
         super().__init__(name=f"heartbeat-{execution_id}", daemon=True)
         self.execution_id = execution_id
         self.token = token
         self.interval = interval
+        self.owned = owned
+        self.label = label
         self.lost = False
         self._finished = threading.Event()
 
     def beat(self):
         """One conditional heartbeat. Returns False when this worker no longer owns the row."""
-        if not _owned(self.execution_id, self.token).update(heartbeat_at=timezone.now()):
+        if not self.owned(self.execution_id, self.token).update(heartbeat_at=timezone.now()):
             self.lost = True
         return not self.lost
 
@@ -120,11 +125,13 @@ class Heartbeat(threading.Thread):
                 try:
                     if not self.beat():
                         logger.warning(
-                            "Execution %s: ownership lost; heartbeat stopped.", self.execution_id
+                            "%s %s: ownership lost; heartbeat stopped.",
+                            self.label,
+                            self.execution_id,
                         )
                         return
                 except Exception:
-                    logger.exception("Execution %s: heartbeat failed.", self.execution_id)
+                    logger.exception("%s %s: heartbeat failed.", self.label, self.execution_id)
         finally:
             connections.close_all()
 

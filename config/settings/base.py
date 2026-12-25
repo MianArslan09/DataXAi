@@ -215,6 +215,12 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": 30.0,
         "options": {"expires": 25},
     },
+    # Same rhythm for validation requests (docs/validation-api.md).
+    "validation-sweep": {
+        "task": "validation.sweep",
+        "schedule": 30.0,
+        "options": {"expires": 25},
+    },
     "accounts-flush-expired-tokens": {
         "task": "accounts.flush_expired_tokens",
         "schedule": 3600.0,
