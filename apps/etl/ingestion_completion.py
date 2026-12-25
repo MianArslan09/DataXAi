@@ -25,6 +25,7 @@ from django.utils import timezone
 
 from etl._coordinator_diagnostics import CoordinatorDiagnostic, safe_log
 from etl.attempt_config import _configuration, _hash, _identifier, _stored_profile, _text
+from etl.column_mapping import ColumnMapping, ColumnMappingError, recipe_length
 from etl.exceptions import StagingIngestionError, StagingIntegrityError
 from etl.models import IngestionCompletionProof, PipelineRun, StagingIngestion
 from etl.pipeline_runs import _check_entry, run_staged_batch
@@ -48,6 +49,8 @@ class CsvScope:
     filename: str
     batch_size: int = 50_000
     encoding: str = "utf-8"
+    # None keeps the file-parser-v1 reading. A confirmed mapping selects file-parser-v2.
+    mapping: ColumnMapping | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,6 +59,8 @@ class ExcelScope:
     batch_size: int = 50_000
     # None selects every worksheet in the immutable workbook's stored order.
     sheet_names: tuple[str, ...] | None = None
+    # None keeps the file-parser-v1 reading. A confirmed mapping selects file-parser-v2.
+    mapping: ColumnMapping | None = None
 
 
 def _require(condition, message):
@@ -76,8 +81,16 @@ def _sheets(names):
 
 
 def _recipe(scope):
+    """The parser recipe. Without a mapping it is file-parser-v1, byte for byte as before.
+
+    A mapped scope gives file-parser-v2: the v1 members, the text-cell options for
+    CSV, and the mapping's content, digest and version. A retry rebuilds the
+    mapping from this stored recipe, never from a newer mapping version.
+    """
     _require(type(scope) in (CsvScope, ExcelScope), "A CSV or XLSX scope is required.")
     csv = type(scope) is CsvScope
+    mapping = scope.mapping
+    _require(mapping is None or type(mapping) is ColumnMapping, "Invalid column mapping.")
     _validate_options(scope.filename, ".csv" if csv else ".xlsx", scope.batch_size)
     _require(
         re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_. -]{0,254}", scope.filename),
@@ -85,7 +98,7 @@ def _recipe(scope):
     )
     _require(scope.batch_size < 2**31, "Batch size exceeds the supported range.")
     recipe = {
-        "contract": "file-parser-v1",
+        "contract": "file-parser-v1" if mapping is None else "file-parser-v2",
         "python": platform.python_version(),
         "pandas": pandas.__version__,
         "numpy": numpy.__version__,
@@ -109,7 +122,42 @@ def _recipe(scope):
             data_only=True,
             header="first-row",
         )
+    if mapping is not None:
+        if csv:
+            recipe.update(
+                engine="pandas-c-text",
+                dtype="str",
+                keep_default_na=False,
+                na_values=[""],
+            )
+        recipe.update(
+            mapping=mapping.content(),
+            mapping_digest=mapping.digest,
+            mapping_version=mapping.version,
+        )
+        _require(
+            recipe_length(recipe) <= _MAX_RECIPE_CHARS,
+            "The column mapping is too large to store with the import.",
+        )
     return recipe
+
+
+# Matches the etl_proof_recipe_size database constraint.
+_MAX_RECIPE_CHARS = 16_384
+
+
+def _stored_mapping(recipe):
+    """Rebuild the mapping bound into a file-parser-v2 recipe, or None for v1."""
+    if recipe.get("contract") != "file-parser-v2":
+        return None
+    try:
+        mapping = ColumnMapping.from_content(
+            recipe.get("mapping"), version=recipe.get("mapping_version")
+        )
+    except ColumnMappingError:
+        raise StagingIntegrityError("Stored column mapping is invalid.") from None
+    _require(mapping.digest == recipe.get("mapping_digest"), "Stored column mapping is invalid.")
+    return mapping
 
 
 def _bytes(value):
@@ -165,13 +213,17 @@ def _verify_binding(ingestion, proof):
     snapshot = SourceSnapshot(proof.snapshot_sha256, proof.snapshot_size)
     recipe = proof.parser_recipe
     _require(type(recipe) is dict, "Invalid parser recipe.")
+    mapping = _stored_mapping(recipe)
     if proof.source_kind == "CSV":
-        scope = CsvScope(proof.source_reference, proof.batch_size, recipe.get("encoding"))
+        scope = CsvScope(proof.source_reference, proof.batch_size, recipe.get("encoding"), mapping)
     else:
         sheets = recipe.get("sheets")
         _require(sheets is None or type(sheets) is list, "Invalid bound worksheet scope.")
         scope = ExcelScope(
-            proof.source_reference, proof.batch_size, tuple(sheets) if sheets is not None else None
+            proof.source_reference,
+            proof.batch_size,
+            tuple(sheets) if sheets is not None else None,
+            mapping,
         )
     _require(_bytes(_recipe(scope)) == _bytes(recipe), "Incompatible parser recipe or runtime.")
     return snapshot, scope, _stored_profile(proof)
@@ -579,6 +631,7 @@ def complete_bound_ingestion(
                 filename=scope.filename,
                 batch_size=scope.batch_size,
                 encoding=scope.encoding,
+                mapping=scope.mapping,
             )
             if csv
             else open_snapshot_excel(
@@ -586,6 +639,7 @@ def complete_bound_ingestion(
                 filename=scope.filename,
                 batch_size=scope.batch_size,
                 sheet_names=scope.sheet_names,
+                mapping=scope.mapping,
             )
         )
         manifest = _Manifest()
