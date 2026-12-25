@@ -8,6 +8,7 @@ that. Readers see only COMPLETE runs (see ``validation.runs``).
 
 import uuid
 
+from django.conf import settings
 from django.db import models
 from django.db.models.functions import Length
 from django.db.models.lookups import Exact
@@ -366,3 +367,83 @@ class DatasetCheckResult(models.Model):
                 name="val_dataset_subject",
             ),
         ]
+
+
+class ValidationRequest(models.Model):
+    """One request from the website to validate an import (validation-api-v1).
+
+    It only queues the engine and records who asked. ``ValidationRun`` stays the
+    source of truth for results, and a request never holds counts or raw values.
+    """
+
+    class State(models.TextChoices):
+        QUEUED = "QUEUED", "Queued"
+        RUNNING = "RUNNING", "Running"
+        SUCCEEDED = "SUCCEEDED", "Succeeded"
+        FAILED = "FAILED", "Failed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    ingestion = models.ForeignKey(
+        "etl.StagingIngestion", on_delete=models.PROTECT, related_name="validation_requests"
+    )
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="validation_requests"
+    )
+    state = models.CharField(max_length=9, choices=State.choices, default=State.QUEUED)
+    requested_at = models.DateTimeField(auto_now_add=True)
+    # When it last entered the queue. It returns there if another worker holds the run.
+    queued_at = models.DateTimeField()
+    started_at = models.DateTimeField(null=True, blank=True)
+    heartbeat_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    # Set on each worker claim; every later state write is conditional on it.
+    worker_token = models.UUIDField(null=True, blank=True)
+    # The engine's run: required for SUCCEEDED, present for FAILED when a run failed.
+    run = models.ForeignKey(
+        ValidationRun, on_delete=models.PROTECT, related_name="requests", null=True, blank=True
+    )
+    failure_code = models.CharField(max_length=64, blank=True, default="")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["ingestion"],
+                condition=models.Q(state__in=["QUEUED", "RUNNING"]),
+                name="val_request_active_unique",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        state="QUEUED",
+                        worker_token__isnull=True,
+                        finished_at__isnull=True,
+                        run__isnull=True,
+                        failure_code="",
+                    )
+                    | models.Q(
+                        state="RUNNING",
+                        worker_token__isnull=False,
+                        started_at__isnull=False,
+                        heartbeat_at__isnull=False,
+                        finished_at__isnull=True,
+                        run__isnull=True,
+                        failure_code="",
+                    )
+                    | models.Q(
+                        state="SUCCEEDED",
+                        finished_at__isnull=False,
+                        run__isnull=False,
+                        failure_code="",
+                    )
+                    | (
+                        models.Q(state="FAILED", finished_at__isnull=False)
+                        & ~models.Q(failure_code="")
+                    )
+                ),
+                name="val_request_lifecycle",
+            ),
+        ]
+        indexes = [models.Index(fields=["state", "queued_at"], name="val_request_queue")]
+
+    def __str__(self) -> str:
+        return f"ValidationRequest {self.pk} ({self.state})"

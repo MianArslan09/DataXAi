@@ -20,6 +20,10 @@ import type { AppRole } from './auth/roleAdapter'
 const apiMode = import.meta.env.VITE_DATA_MODE === 'api'
 export const importContractPreview = apiMode && import.meta.env.MODE === 'contract-preview'
 
+// Live only: the demonstration shows validation as a tab inside Batch Processing.
+const validation = apiMode
+  ? [{ slug: 'validation', name: 'Validation Findings', icon: ClipboardCheck }]
+  : []
 const dashboard = { slug: 'dashboard', name: 'Dashboard', icon: LayoutDashboard }
 export const navigation = {
   Admin: [
@@ -30,11 +34,13 @@ export const navigation = {
     ...(apiMode ? [] : [{ slug: 'assignments', name: 'Business Assignments', icon: Building2 }]),
     { slug: 'configuration', name: 'System Configuration', icon: SlidersHorizontal },
     ...(apiMode ? [{ slug: 'submissions', name: 'Submissions', icon: Inbox }] : []),
+    ...validation,
   ],
   Manager: [
     dashboard,
     { slug: 'submissions', name: 'Submissions', icon: Inbox },
     { slug: 'batch', name: 'Batch Processing', icon: Workflow },
+    ...validation,
     { slug: 'quarantine', name: 'Quarantine Review', icon: ShieldAlert },
   ],
   Seller: [
@@ -50,13 +56,11 @@ export const navigation = {
 export function supportsImportPage(role: AppRole, slug: string) {
   if (slug === 'dashboard') return true
   if (role === 'Seller') return slug === 'submit' || slug === 'status'
+  if (slug === 'validation') return true
   if (role === 'Manager') return slug === 'submissions' || slug === 'batch'
   return slug === 'submissions'
 }
 
-export const upcomingManagerViews = [
-  { name: 'Validation Findings', icon: ClipboardCheck },
-  { name: 'Anomaly Detection', icon: ScanSearch },
-]
+export const upcomingManagerViews = [{ name: 'Anomaly Detection', icon: ScanSearch }]
 
 export const href = (role: AppRole, slug: string) => '#/' + role.toLowerCase() + '/' + slug
