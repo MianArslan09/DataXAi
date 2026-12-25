@@ -286,6 +286,8 @@ NON_PRODUCT_LISTS = MappingProxyType(
         ("pk-presentation", 1): NonProductList(
             "pk-presentation", 1, frozenset({"DELIVERY", "COD-FEE"})
         ),
+        # Import mapping S1.2: shop files read through a confirmed column mapping.
+        ("pk-retail", 1): NonProductList("pk-retail", 1, frozenset({"DELIVERY", "COD-FEE"})),
     }
 )
 
@@ -349,6 +351,20 @@ SOURCE_PROFILES = MappingProxyType(
                 "Synthetic presentation data (docs/presentation-dataset-spec.md). Invoice times "
                 "were generated as Pakistan Standard Time (UTC+05:00, no daylight saving). This "
                 "is a stated design assumption, not an observation."
+            ),
+            permitted_lists=(1,),
+            default_list=1,
+        ),
+        ("pk-retail", 1): SourceProfileEntry(
+            name="pk-retail",
+            version=1,
+            date_order="DMY",
+            timezone="Asia/Karachi",
+            provenance=(
+                "Pakistani retail shop files read through a confirmed column mapping "
+                "(docs/import-mapping-contract.md). Times are Pakistan Standard Time (UTC+05:00, "
+                "no daylight saving), slash dates are day/month/year and amounts are in PKR. The "
+                "shop confirms these facts when it confirms its mapping."
             ),
             permitted_lists=(1,),
             default_list=1,

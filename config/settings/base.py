@@ -146,6 +146,9 @@ SUBMISSIONS_STALE_AFTER_SECONDS = config("SUBMISSIONS_STALE_AFTER_SECONDS", defa
 SUBMISSIONS_QUEUED_RECOVERY_SECONDS = config(
     "SUBMISSIONS_QUEUED_RECOVERY_SECONDS", default=60, cast=int
 )
+# Import mapping S1.2: a header check or preview running longer than this is failed
+# by the sweep (worker_lost). The Seller can ask for a new preview.
+SUBMISSIONS_JOB_TIMEOUT_SECONDS = config("SUBMISSIONS_JOB_TIMEOUT_SECONDS", default=600, cast=int)
 
 AUTH_USER_MODEL = "accounts.User"
 

@@ -82,6 +82,8 @@ def test_each_list_belongs_to_one_profile_with_valid_permissions():
     assert registries.SOURCE_PROFILES[("uci-online-retail-ii", 2)].permitted_lists == (1, 2)
     assert registries.SOURCE_PROFILES[("uci-online-retail-ii", 2)].default_list == 2
     assert registries.SOURCE_PROFILES[("pk-presentation", 1)].permitted_lists == (1,)
+    assert registries.SOURCE_PROFILES[("pk-retail", 1)].permitted_lists == (1,)
+    assert registries.NON_PRODUCT_LISTS[("pk-retail", 1)].codes == {"DELIVERY", "COD-FEE"}
 
 
 # Pinned digests. A failure here means an existing registry entry changed meaning.
@@ -115,6 +117,15 @@ PINNED = {
         "non_product_list",
         ("pk-presentation", 1),
     ): "7d879b16563f1e34e0fad8c7babce639b12e3630cc251a1445e0c126921c4728",
+    # Import mapping S1.2 (added 2026-12-25).
+    (
+        "source_profile",
+        ("pk-retail", 1),
+    ): "f7973e915684137590844312c7fd9f9b0df3d1042ad5821b0f95e938d1596321",
+    (
+        "non_product_list",
+        ("pk-retail", 1),
+    ): "a11cb18fbc069909053b493e8d6502d559018c2fea81dfa483a6590508dae60d",
 }
 
 

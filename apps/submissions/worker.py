@@ -20,6 +20,7 @@ from django.db import InterfaceError, OperationalError, connections
 from django.db.models import F
 from django.utils import timezone
 
+from etl.column_mapping import ColumnMapping, ColumnMappingError
 from etl.exceptions import (
     AmbiguousColumnsError,
     AttemptConflictError,
@@ -34,6 +35,7 @@ from etl.exceptions import (
     StagingIntegrityError,
     TypeConversionError,
 )
+from etl.import_preview import count_prefix_c_orders
 from etl.ingestion_completion import (
     CsvScope,
     ExcelScope,
@@ -59,6 +61,8 @@ _ERROR_CODES = (
     (TypeConversionError, "type_conversion_error"),
     (MissingColumnsError, "missing_columns"),
     (AmbiguousColumnsError, "ambiguous_columns"),
+    # A mapping refusal is a malformed-source error; it has its own code (S1.2).
+    (ColumnMappingError, "mapping_mismatch"),
     (MalformedSourceError, "malformed_source"),
     (SourceNotFoundError, "upload_missing"),
     (SnapshotError, "snapshot_unavailable"),
@@ -168,9 +172,45 @@ def preflight(execution, submission):
 
 
 def _scope(execution, submission):
+    version = execution.mapping_version
+    if version is None:
+        # A canonical file: exactly the Volume 10a scope (recipe file-parser-v1).
+        if submission.source_kind == Submission.SourceKind.EXCEL:
+            return ExcelScope(filename=submission.source_reference, batch_size=execution.batch_size)
+        return CsvScope(filename=submission.source_reference, batch_size=execution.batch_size)
+    # A confirmed mapping (S1.2). Only the first binding uses it: a retry or recovery
+    # reads the mapping from the bound recipe (file-parser-v2).
+    mapping = ColumnMapping.from_content(version.content, version=version.version)
     if submission.source_kind == Submission.SourceKind.EXCEL:
-        return ExcelScope(filename=submission.source_reference, batch_size=execution.batch_size)
-    return CsvScope(filename=submission.source_reference, batch_size=execution.batch_size)
+        sheets = submission.selected_sheets
+        return ExcelScope(
+            filename=submission.source_reference,
+            batch_size=execution.batch_size,
+            sheet_names=tuple(sheets) if sheets is not None else None,
+            mapping=mapping,
+        )
+    return CsvScope(
+        filename=submission.source_reference, batch_size=execution.batch_size, mapping=mapping
+    )
+
+
+def _check_order_numbers(execution, submission, path):
+    """Before the first binding of a mapped file: refuse order numbers starting with "C"
+    unless the shop declared that convention (they would be read as cancellations)."""
+    version = execution.mapping_version
+    if version is None or version.return_convention == "INVOICE_PREFIX_C":
+        return
+    scope = _scope(execution, submission)
+    count = count_prefix_c_orders(
+        path,
+        source_kind=submission.source_kind,
+        filename=submission.source_reference,
+        mapping=scope.mapping,
+        sheet_names=getattr(scope, "sheet_names", None),
+    )
+    if count:
+        logger.info("Execution %s: %d order numbers start with C.", execution.pk, count)
+        raise ExecutionFailure("order_id_prefix_c")
 
 
 def process(execution):
@@ -178,6 +218,7 @@ def process(execution):
     submission = execution.submission
     path = preflight(execution, submission)
     if not IngestionCompletionProof.objects.filter(pk=execution.ingestion_id).exists():
+        _check_order_numbers(execution, submission, path)
         bind_file_ingestion(
             ingestion_id=execution.ingestion_id,
             input_path=path,
@@ -255,7 +296,9 @@ def run_execution(execution_id):
     if token is None:
         logger.info("Execution %s: not QUEUED; nothing to do.", execution_id)
         return None
-    execution = Execution.objects.select_related("submission").get(pk=execution_id)
+    execution = Execution.objects.select_related("submission", "mapping_version").get(
+        pk=execution_id
+    )
     heartbeat = Heartbeat(execution_id, token, settings.SUBMISSIONS_HEARTBEAT_SECONDS)
     heartbeat.start()
     try:

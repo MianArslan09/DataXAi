@@ -10,6 +10,12 @@
   are returned so the caller can dispatch them again; the conditional claim
   prevents double processing.
 
+- Submission jobs (import mapping S1.2): a RUNNING job started more than
+  SUBMISSIONS_JOB_TIMEOUT_SECONDS ago becomes FAILED (worker_lost), conditional on
+  its token; QUEUED jobs older than SUBMISSIONS_QUEUED_RECOVERY_SECONDS are returned
+  for dispatch like executions. A finished preview of a submission whose processing
+  has started loses its sample rows.
+
 The sweep never touches ETL attempts, claims or staging.
 """
 
@@ -19,7 +25,8 @@ from datetime import timedelta
 from django.conf import settings
 from django.utils import timezone
 
-from .models import Execution
+from .mapping import remove_preview_rows
+from .models import Execution, SubmissionJob
 from .processing import failure
 
 SEALED_AT = "ingestion__completion_proof__sealed_at"
@@ -30,6 +37,42 @@ class SweepResult:
     interrupted: list = field(default_factory=list)
     succeeded: list = field(default_factory=list)
     queued: list = field(default_factory=list)
+    failed_jobs: list = field(default_factory=list)
+    queued_jobs: list = field(default_factory=list)
+
+
+def _sweep_jobs(now, result):
+    timeout_before = now - timedelta(seconds=settings.SUBMISSIONS_JOB_TIMEOUT_SECONDS)
+    stale = SubmissionJob.objects.filter(
+        state=SubmissionJob.State.RUNNING, started_at__lt=timeout_before
+    ).values_list("pk", "worker_token")
+    code, _, _, _ = failure("worker_lost")
+    for job_id, token in stale:
+        if SubmissionJob.objects.filter(
+            pk=job_id, state=SubmissionJob.State.RUNNING, worker_token=token
+        ).update(state=SubmissionJob.State.FAILED, finished_at=now, failure_code=code):
+            result.failed_jobs.append(job_id)
+    # A preview that finished after processing started still loses its sample rows.
+    started = (
+        SubmissionJob.objects.filter(
+            kind=SubmissionJob.Kind.PREVIEW,
+            state=SubmissionJob.State.SUCCEEDED,
+            submission__execution__isnull=False,
+            result__rows_removed=False,
+        )
+        .values_list("submission_id", flat=True)
+        .distinct()
+    )
+    for submission_id in list(started):
+        remove_preview_rows(submission_id)
+    queued_before = now - timedelta(seconds=settings.SUBMISSIONS_QUEUED_RECOVERY_SECONDS)
+    result.queued_jobs = list(
+        SubmissionJob.objects.filter(
+            state=SubmissionJob.State.QUEUED, requested_at__lt=queued_before
+        )
+        .order_by("requested_at")
+        .values_list("pk", flat=True)
+    )
 
 
 def _sealed(execution_id):
@@ -106,4 +149,5 @@ def sweep(now=None):
         .order_by("requested_at")
         .values_list("pk", flat=True)
     )
+    _sweep_jobs(now, result)
     return result

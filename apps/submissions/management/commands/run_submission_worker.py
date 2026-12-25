@@ -1,6 +1,8 @@
 """The database-polling worker, for SUBMISSIONS_DISPATCH = "db_poll" (api-10a-v1 §10).
 
-Each pass runs the sweep, then the oldest QUEUED execution. Same API either way.
+Each pass runs the sweep, then the oldest QUEUED submission job (a header check or a
+preview, which are short) if there is one, otherwise the oldest QUEUED execution.
+Same API either way.
 Only one poller may run per database, and only in the runtime chosen at W0 (the
 ETL activation record is keyed by the database host).
 
@@ -14,7 +16,8 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import close_old_connections
 
-from submissions.models import Execution
+from submissions.jobs import run_job
+from submissions.models import Execution, SubmissionJob
 from submissions.sweep import sweep
 from submissions.worker import run_execution
 
@@ -42,11 +45,23 @@ class Command(BaseCommand):
                 time.sleep(interval)
 
     def run_pass(self):
-        """One sweep and at most one execution. Returns True if an execution was run."""
+        """One sweep, then at most one job or execution. Returns True if one was run."""
         result = sweep()
         for label, ids in (("interrupted", result.interrupted), ("succeeded", result.succeeded)):
             for execution_id in ids:
                 self.stdout.write(f"Sweep: execution {execution_id} marked {label}.")
+        for job_id in result.failed_jobs:
+            self.stdout.write(f"Sweep: submission job {job_id} marked failed.")
+        job_id = (
+            SubmissionJob.objects.filter(state=SubmissionJob.State.QUEUED)
+            .order_by("requested_at")
+            .values_list("pk", flat=True)
+            .first()
+        )
+        if job_id is not None:
+            state = run_job(job_id)
+            self.stdout.write(f"Submission job {job_id}: {state or 'not claimed'}.")
+            return True
         execution_id = (
             Execution.objects.filter(state=Execution.State.QUEUED)
             .order_by("requested_at")

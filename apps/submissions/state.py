@@ -62,9 +62,9 @@ def effective_state(execution: Execution, sealed_at: datetime | None) -> Effecti
 
 def submission_queryset():
     """Submissions with everything the API shows, in one query (no extra per-row reads)."""
-    return Submission.objects.select_related("submitted_by", "execution").annotate(
-        proof_sealed_at=F(SEALED_AT_LOOKUP)
-    )
+    return Submission.objects.select_related(
+        "submitted_by", "execution", "import_source", "mapping_version"
+    ).annotate(proof_sealed_at=F(SEALED_AT_LOOKUP))
 
 
 def filter_processing_state(queryset, value: str):
