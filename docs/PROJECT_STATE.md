@@ -2592,6 +2592,96 @@ Owner runs on Windows at the same code, before it was committed:
 
 The work was prepared on `fix/security-settings` in the temporary worktree `D:\dataxai-security-settings`. It is based on `11eae9c` (`docs/single-workspace`), which has since merged through PR #30 at `aefacd8`. The live site runs from `D:\dataxai`, so a separate folder was needed.
 
+## 2026-12-24 — Security rollout and worker rebuild
+
+**LOCALLY VERIFIED · POSTGRES VERIFIED · DOCKER VERIFIED** on the owner's computer. This entry supersedes the pending items in the [22 December security record](#2026-12-22--security-gates-1-to-3).
+
+### Git and CI
+
+- [PR #31](https://github.com/MianArslan09/DataXAi/pull/31) merged Security Gates 1 to 3 into `main` at `a7413cc` on 2026-12-23. It contains `7ef07eb` (code) and `ec5ffd2` (documents).
+- Linux CI passed on [the PR revision](https://github.com/MianArslan09/DataXAi/actions/runs/51340714582) and on [`main`](https://github.com/MianArslan09/DataXAi/actions/runs/51340747057): lint, the full test job with PostgreSQL and the Docker build. The frontend checks passed for both revisions too.
+- The PR was merged before its CI finished. The checks passed afterwards.
+
+### Rollout, 2026-12-23
+
+The owner ran the [rollout steps](security-settings.md#5-rollout-on-the-owners-computer). Claude checked the result:
+
+- The signing key and the database password are private. The old default password is refused.
+- Ports 5432, 5433 and 6379 are published on `127.0.0.1` only. A connection through this computer's own network address was closed.
+- All 12 `token_blacklist` migrations are applied, and the existing users and submissions are still there.
+
+### Live checks
+
+Claude used two temporary accounts, a Seller and a Manager, with the owner's agreement. The first run used the website in a browser, with direct API calls for the login limit and the refused tokens. The second used the API only, after the worker was rebuilt.
+
+| Submission | File | Worker image | Processing time | Result |
+| --- | --- | --- | --- | --- |
+| `ae68ecff` | `pk_presentation_v1.xlsx` | 12 December | 2 min 20 s | Succeeded, receipt sealed |
+| `dea05b1f` | `pk_presentation_v1.csv` | 24 December | 1 min 44 s | Succeeded, receipt sealed |
+
+Both staged 73,432 rows, with 72,863 SAFE and 569 UNRESOLVED, as in earlier runs. Both started in under a second.
+
+- **Login renewal.** The browser stayed signed in past 5 minutes and renewed its access token by itself. This closes the open item from Volume 10a.
+- **Sign-out.** All 5 sessions in the first run were cancelled on the server. A cancelled or already used refresh token was refused.
+- **Login limit.** The 11th wrong password was refused with `429 login_limited`. The correct password was refused too while the block lasted.
+- **Permissions.** The Seller's request to start processing was refused with 403.
+
+The temporary accounts `tmp_check_seller` and `tmp_check_manager` are switched off. They stay in the database because the two test submissions belong to them.
+
+### Worker image and disk space, 2026-12-24
+
+- The worker image was rebuilt from `a7413cc` (image `fa1528bbdd8f`). Its application code matches `main`, and it contains no `.env` file. Python, pandas, numpy and openpyxl kept their versions, and the ETL modules it already had are unchanged.
+- The previous image is kept as `dataxai-worker:before-security`. The older `w0` image was deleted with the owner's approval.
+- The build left 3.6 GB free on C:. After clearing Docker's build cache and shrinking its storage file from 46.9 GB to 35.2 GB, 21 GB was free. The database counts, images and volumes were the same before and after, and the whole database could be read.
+- A backup made just before the second test import is in `D:\DataXAi-Archive\db-backups`.
+
+### Not verified
+
+- Upload limits and the low-disk answer on the live site. Automated tests cover them.
+- The hourly clean-up of expired login records. The worker has the job, but no run has been observed.
+- Access from another device on the network.
+- An independent review of the security changes.
+
+## 2026-12-25 — Validation API and screens accepted
+
+M Arslan Ahmad formally accepted the validation API and live screens on 2026-12-25 ("I accept it"). The contract is [`validation-api-v1`](validation-api.md).
+
+**IMPLEMENTED · TESTED · LOCALLY VERIFIED · DOCKER VERIFIED · POSTGRES VERIFIED** for the scope below, on throwaway databases.
+
+### What it adds
+
+- The Manager can start validation for a sealed import, follow its progress and read the result on the Validation Findings page.
+- The Manager sees the flagged rows with their original values. The Admin sees totals only. The Seller has no access. Customer IDs are never sent to the browser.
+- One new table (`validation.0003`), four endpoints and a worker job. The engine, `rules-v1.1` and its thresholds are unchanged.
+
+### Git and CI
+
+- [PR #33](https://github.com/MianArslan09/DataXAi/pull/33) merged the work into `main` at `1b54486`. It contains `6123136` (code) and `7cc2928` (documents).
+- The backend CI passed on [`main`](https://github.com/MianArslan09/DataXAi/actions/runs/51766742026), and the frontend CI passed on the same commit.
+
+### Evidence
+
+Claude ran these checks on 2026-12-24 and 2026-12-25, before the commit:
+
+- Full suite: 2,789 tests, 2,746 passed, 43 allowed skips and 0 failed.
+- Browser: 83 Playwright tests passed, 5 of them new. They use fixture responses.
+- Live run on a separate Docker stack: the CSV and Excel demo files, 73,432 rows each, gave the same counts: 1,195 flagged by R01 to R06, 967 held and 341 possible repeats.
+- The worker was stopped during the Excel validation. The request failed with `worker_lost` after 108 seconds, and the retry completed with the same counts.
+
+Section 7 of the [contract](validation-api.md#7-evidence) has the details. The logs are in `D:\DataXAi-Archive\validation-api-2026-12-25`.
+
+### Known limit
+
+After a worker stops during a validation, the retry waits for the engine's 10-minute lease to end. In the live check it started about 11 minutes after the stop.
+
+### Not verified
+
+- The migration and a validation run on the owner's `dataxai` database.
+- A worker image rebuilt with this code.
+- An independent review.
+
+Volume 6 remains closed.
+
 ## 2026-12-25 — Standard Sales Format step S1.1 accepted
 
 **IMPLEMENTED · TESTED · LOCALLY VERIFIED · POSTGRES VERIFIED · FORMALLY OWNER ACCEPTED on 2026-12-25. Linux CI NOT VERIFIED. Git integration pending.**

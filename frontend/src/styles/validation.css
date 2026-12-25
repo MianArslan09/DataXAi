@@ -1,0 +1,53 @@
+/* Additions for the validation screens; everything else comes from imports.css. */
+.validation-table {
+  overflow-x: auto;
+}
+.imports .validation-table :is(th, td) {
+  padding: 11px 14px;
+}
+.imports .validation-table th:first-child,
+.imports .validation-table td:first-child {
+  padding-left: 20px;
+}
+.sealed-receipt .validation-table {
+  border-top: 1px solid var(--border);
+}
+.check-name {
+  display: grid;
+  gap: 2px;
+  min-width: 210px;
+}
+.check-name strong {
+  color: var(--navy);
+}
+.check-name strong small {
+  font-weight: 500;
+  margin-left: 4px;
+}
+.flag-count {
+  font-weight: 700;
+  color: var(--warning);
+}
+.cell-value {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12.5px;
+  background: #fff6e3;
+  border-radius: 5px;
+  padding: 2px 7px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.imports .validation-note {
+  margin: 0;
+  border-radius: 0;
+  border-width: 1px 0 0;
+}
+.imports .validation-pair {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: start;
+}
+@media (max-width: 1100px) {
+  .imports .validation-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

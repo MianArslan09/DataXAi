@@ -5,6 +5,7 @@ import {
   Check,
   CircleAlert,
   CircleCheck,
+  ClipboardCheck,
   Clock3,
   Database,
   FileCheck2,
@@ -15,8 +16,15 @@ import {
   RefreshCw,
   Workflow,
 } from 'lucide-react'
-import { Badge, Busy, Card, Notice, Table } from '../components/ui'
-import { FileIcon, ImportTime, Reference, formatName, statusLabels } from '../components/ImportUI'
+import { Badge, Busy, Card, LinkButton, Notice, Table } from '../components/ui'
+import {
+  FileIcon,
+  ImportTime,
+  Reference,
+  formatName,
+  importLink,
+  statusLabels,
+} from '../components/ImportUI'
 import { ApiError } from '../services/apiClient'
 import { number } from '../services/contracts'
 import {
@@ -369,11 +377,13 @@ function ExecutionStatus({
   submission,
   executionId,
   accepted,
+  validationPath,
 }: {
   api: SubmissionApi
   submission: SubmissionResponse
   executionId: string
   accepted: ExecutionResponse | null
+  validationPath?: string
 }) {
   const submissionId = submission.id
   const [run, setRun] = useState<ExecutionResponse | null>(null)
@@ -432,6 +442,14 @@ function ExecutionStatus({
     <div className="stack import-detail">
       <SubmissionSummary submission={submission} run={run} />
       {receipt && <SealedReceipt receipt={receipt} filename={submission.original_filename} />}
+      {receipt && validationPath && (
+        <div>
+          <LinkButton primary to={importLink(validationPath, submissionId)}>
+            <ClipboardCheck size={16} />
+            Open validation
+          </LinkButton>
+        </div>
+      )}
       {error && <Notice error>{error}</Notice>}
       {!error && !run && <Busy>Reading execution status</Busy>}
       {run && (
@@ -471,10 +489,12 @@ export function ImportDetail({
   api,
   submissionId,
   canStart,
+  validationPath,
 }: {
   api: SubmissionApi
   submissionId: string
   canStart: boolean
+  validationPath?: string
 }) {
   const [submission, setSubmission] = useState<SubmissionResponse | null>(null)
   const [accepted, setAccepted] = useState<ExecutionResponse | null>(null)
@@ -531,6 +551,7 @@ export function ImportDetail({
         submission={submission}
         executionId={executionId}
         accepted={accepted}
+        validationPath={validationPath}
       />
     )
   }

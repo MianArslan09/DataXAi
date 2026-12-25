@@ -381,7 +381,12 @@ export function ImportWorkspace({
       ) : upload ? (
         <SubmissionUpload api={api} statusPath={listPath} />
       ) : detail ? (
-        <ImportDetail api={api} submissionId={detail} canStart={manager} />
+        <ImportDetail
+          api={api}
+          submissionId={detail}
+          canStart={manager}
+          validationPath={seller ? undefined : href(user.appRole, 'validation')}
+        />
       ) : (
         <ImportRegister
           api={api}

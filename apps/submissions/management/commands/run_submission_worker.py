@@ -1,8 +1,8 @@
 """The database-polling worker, for SUBMISSIONS_DISPATCH = "db_poll" (api-10a-v1 §10).
 
-Each pass runs the sweep, then the oldest QUEUED submission job (a header check or a
-preview, which are short) if there is one, otherwise the oldest QUEUED execution.
-Same API either way.
+Each pass runs the sweeps, then the oldest QUEUED submission job (a header check or a
+preview, which are short) if there is one, otherwise the oldest QUEUED execution, or
+the oldest QUEUED validation request when no execution waits. Same API either way.
 Only one poller may run per database, and only in the runtime chosen at W0 (the
 ETL activation record is keyed by the database host).
 
@@ -20,6 +20,7 @@ from submissions.jobs import run_job
 from submissions.models import Execution, SubmissionJob
 from submissions.sweep import sweep
 from submissions.worker import run_execution
+from validation import jobs as validation_jobs
 
 
 class Command(BaseCommand):
@@ -45,7 +46,8 @@ class Command(BaseCommand):
                 time.sleep(interval)
 
     def run_pass(self):
-        """One sweep, then at most one job or execution. Returns True if one was run."""
+        """One sweep, then at most one submission job, execution or validation request.
+        Returns True if one was run."""
         result = sweep()
         for label, ids in (("interrupted", result.interrupted), ("succeeded", result.succeeded)):
             for execution_id in ids:
@@ -69,7 +71,17 @@ class Command(BaseCommand):
             .first()
         )
         if execution_id is None:
-            return False
+            return self.run_validation()
         state = run_execution(execution_id)
         self.stdout.write(f"Execution {execution_id}: {state or 'not claimed'}.")
         return True
+
+    def run_validation(self):
+        validation_jobs.sweep()
+        request_id = validation_jobs.next_queued()
+        if request_id is None:
+            return False
+        state = validation_jobs.run_request(request_id)
+        self.stdout.write(f"Validation request {request_id}: {state or 'not claimed'}.")
+        # Back in the queue means another worker holds the run: wait before asking again.
+        return state != validation_jobs.State.QUEUED

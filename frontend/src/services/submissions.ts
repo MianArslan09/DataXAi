@@ -150,7 +150,7 @@ export function executionEvidence(run: ExecutionResponse, receipt?: ReceiptRespo
   }
 }
 
-function resourceId(id: string) {
+export function resourceId(id: string) {
   if (!/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(id)) {
     throw new Error('Invalid submission or execution reference.')
   }

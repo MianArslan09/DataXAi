@@ -395,6 +395,16 @@ The owner approved three security gates: secrets and database access, login and 
 
 HTTPS and the remaining production hardening stay in Volume 15.
 
+## 2026-12-24 — Security Gates 1 to 3 in use
+
+The security gates merged through [PR #31](https://github.com/MianArslan09/DataXAi/pull/31), and Linux CI passed. They now run on the owner's computer with a rebuilt worker. See the [project-state record](PROJECT_STATE.md#2026-12-24--security-rollout-and-worker-rebuild).
+
+The next work still needs an owner decision: the Admin account-management API, the column-mapping proposal or Volume 6.
+
+## 2026-12-25 — Validation API and screens integrated
+
+The Manager can run the Volume 5 validation engine from the website and read its results. The owner accepted this work on 2026-12-25, and it merged through [PR #33](https://github.com/MianArslan09/DataXAi/pull/33). The rollout to the owner's computer is pending. See the [project-state record](PROJECT_STATE.md#2026-12-25--validation-api-and-screens-accepted). Volume 6 still needs separate authorization.
+
 ## 2026-12-25 — Column mapping approved and step S1.1 accepted
 
 On 2026-12-24 the owner approved the column-mapping work as Stage 1 of the DataXAi Standard Sales Format, in steps S1.1 to S1.5. The 3 December proposal above keeps its original text. Where the approved decisions differ from its recommendations, the decisions apply:
