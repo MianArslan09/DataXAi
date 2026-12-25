@@ -466,3 +466,15 @@ Security Gates 1 to 3 are merged through PR #31 at `a7413cc`. Linux CI passed on
 - Keep `dataxai-worker:before-security` until the owner approves its removal. It is the way back from the current image.
 - Check free space on C: before rebuilding the worker. The last build made Docker's storage file about 6 GB bigger.
 - Leave `tmp_check_seller` and `tmp_check_manager` switched off. They own two test submissions.
+
+## 2026-12-25 — Validation API and screens accepted
+
+The owner formally accepted the validation API and live screens (contract [`validation-api-v1`](docs/validation-api.md)) on 2026-12-25. They are merged through PR #33 at `1b54486`, and Linux CI passed on `main`. The rollout to the owner's computer is pending. See the [dated record](docs/PROJECT_STATE.md#2026-12-25--validation-api-and-screens-accepted).
+
+- Only the Manager starts validation and sees flagged rows. The Admin sees totals only, and the Seller has no access. This extends the recorded R-B exception; the Admin superset stays in force elsewhere.
+- Never send a customer ID to the browser. Never put cell values in logs or error messages.
+- The API runs the accepted engine and `rules-v1.1` unchanged. A finished validation does not approve, repair or publish a sale.
+- Validation runs only in the Docker worker, after waiting imports. Keep one worker process.
+- Apply migration `validation.0003` before running this code on a real database, and rebuild the worker image as its own approved step.
+
+Volume 6 remains closed until the owner authorizes it.

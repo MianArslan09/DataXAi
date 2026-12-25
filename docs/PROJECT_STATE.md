@@ -2641,3 +2641,43 @@ The temporary accounts `tmp_check_seller` and `tmp_check_manager` are switched o
 - The hourly clean-up of expired login records. The worker has the job, but no run has been observed.
 - Access from another device on the network.
 - An independent review of the security changes.
+
+## 2026-12-25 — Validation API and screens accepted
+
+M Arslan Ahmad formally accepted the validation API and live screens on 2026-12-25 ("I accept it"). The contract is [`validation-api-v1`](validation-api.md).
+
+**IMPLEMENTED · TESTED · LOCALLY VERIFIED · DOCKER VERIFIED · POSTGRES VERIFIED** for the scope below, on throwaway databases.
+
+### What it adds
+
+- The Manager can start validation for a sealed import, follow its progress and read the result on the Validation Findings page.
+- The Manager sees the flagged rows with their original values. The Admin sees totals only. The Seller has no access. Customer IDs are never sent to the browser.
+- One new table (`validation.0003`), four endpoints and a worker job. The engine, `rules-v1.1` and its thresholds are unchanged.
+
+### Git and CI
+
+- [PR #33](https://github.com/MianArslan09/DataXAi/pull/33) merged the work into `main` at `1b54486`. It contains `6123136` (code) and `7cc2928` (documents).
+- The backend CI passed on [`main`](https://github.com/MianArslan09/DataXAi/actions/runs/51766742026), and the frontend CI passed on the same commit.
+
+### Evidence
+
+Claude ran these checks on 2026-12-24 and 2026-12-25, before the commit:
+
+- Full suite: 2,789 tests, 2,746 passed, 43 allowed skips and 0 failed.
+- Browser: 83 Playwright tests passed, 5 of them new. They use fixture responses.
+- Live run on a separate Docker stack: the CSV and Excel demo files, 73,432 rows each, gave the same counts: 1,195 flagged by R01 to R06, 967 held and 341 possible repeats.
+- The worker was stopped during the Excel validation. The request failed with `worker_lost` after 108 seconds, and the retry completed with the same counts.
+
+Section 7 of the [contract](validation-api.md#7-evidence) has the details. The logs are in `D:\DataXAi-Archive\validation-api-2026-12-25`.
+
+### Known limit
+
+After a worker stops during a validation, the retry waits for the engine's 10-minute lease to end. In the live check it started about 11 minutes after the stop.
+
+### Not verified
+
+- The migration and a validation run on the owner's `dataxai` database.
+- A worker image rebuilt with this code.
+- An independent review.
+
+Volume 6 remains closed.
