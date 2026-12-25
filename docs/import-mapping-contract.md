@@ -1,6 +1,8 @@
 # Import mapping contract
 
-**Status (2026-12-25): Stage 1, step S1.1 is IMPLEMENTED, TESTED, LOCALLY VERIFIED and POSTGRES VERIFIED on Windows. At the owner's request, Claude ran the focused run (171 passed, 1 allowed skip), the full suite (2,775 passed, 43 allowed skips, 0 failures, 0 errors), the skip checker and the Django checks on 2026-12-25. Linux CI is NOT VERIFIED. FORMALLY OWNER ACCEPTED on 2026-12-25.** Steps S1.2 (saving, preview and API) and S1.3 (screens) are not built yet. This document grows with each step.
+**Status (2026-12-25): Stage 1, step S1.1 is IMPLEMENTED, TESTED, LOCALLY VERIFIED and POSTGRES VERIFIED on Windows. At the owner's request, Claude ran the focused run (171 passed, 1 allowed skip), the full suite (2,775 passed, 43 allowed skips, 0 failures, 0 errors), the skip checker and the Django checks on 2026-12-25. Linux CI is NOT VERIFIED. FORMALLY OWNER ACCEPTED on 2026-12-25.** This document grows with each step.
+
+**Status of step S1.2 (2026-12-25): IMPLEMENTED, TESTED, LOCALLY VERIFIED and POSTGRES VERIFIED on Windows; the owner's full suite gave 2,878 passed, 43 allowed skips, 0 failures. FORMALLY OWNER ACCEPTED on 2026-12-25. Not live in the Docker worker (that needs the migration and the worker rebuild in S1.3). Linux CI is NOT VERIFIED.** See §10. Step S1.3 (screens) is not built yet.
 
 ## 1. Why this exists
 
@@ -149,9 +151,9 @@ Here `Amount` (a line total) and `Mobile` (a phone number) are not imported.
 
 | Item | Step |
 | --- | --- |
-| Saving mappings, preview, suggestions, confirmation and the API | S1.2 |
-| The `pk-retail` profile for uploads and validation | S1.2 |
-| Refusing an order number that starts with `C` for a shop that does not use the `C` convention | S1.2 (worker check), then S1.5 |
+| Saving mappings, preview, suggestions, confirmation and the API | S1.2, built (§10) |
+| The `pk-retail` profile for uploads and validation | S1.2, built (§10.6) |
+| Refusing an order number that starts with `C` for a shop that does not use the `C` convention | S1.2 worker check built (§10.5); S1.5 for validation |
 | Screens, order-sheet template and live run | S1.3 |
 | Title rows above the header, and separate date and time columns | S1.4 (only if needed) |
 | The shop's declared return convention in validation (`rules-v1.2`) | S1.5 |
@@ -164,3 +166,78 @@ Here `Amount` (a line total) and `Mobile` (a phone number) are not imported.
 | `apps/etl/tests/test_column_mapping_postgres.py` | Mapped CSV and XLSX bind, complete, seal and are recognised again; the binding locks the mapping; an interrupted import resumes with its own mapping; nothing personal is stored or logged | POSTGRES VERIFIED on Windows, 2026-12-25 (5 of 5 passed, run by Claude at the owner's request) |
 
 The values recorded before the change were taken with the code at `main` `a7413cc`. The record is kept outside the repository in `D:\DataXAi-Archive\import-mapping-s1.1\`.
+
+## 10. Saving, preview and confirmation (step S1.2)
+
+Added on 2026-12-25. The ETL contracts in §1 to §7 are unchanged. S1.2 adds one migration, `submissions/0002_import_mapping`, in the submissions app; no ETL model or migration changes.
+
+### 10.1 The flow
+
+1. The **Seller** creates an import source once per shop layout: a name, CSV or Excel, and the `pk-retail` profile.
+2. The Seller uploads a file for that source. The upload queues an **inspection** job. The worker reads only the header (or each worksheet's header) and stores it. The web process never opens the file.
+3. The Seller sees the header with suggestions, picks a column for each field, and asks for a **preview**. The worker reads the first 20 rows through that draft mapping and interprets them with the profile, exactly as an import would.
+4. The Seller **confirms** the latest preview and states the facts below. This creates a mapping version, or reuses an equal one.
+5. The **Manager** approves by starting processing. The start request must carry the confirmed mapping's digest. The worker then reads the file through that version (`file-parser-v2`).
+
+The Admin reads everything and changes nothing. A Seller sees only their own submissions, as in Volume 10a.
+
+### 10.2 Records
+
+| Record | Holds |
+| --- | --- |
+| `ImportSource` | Name (unique, ignoring case), file type, profile, who created it |
+| `SubmissionJob` | One inspection per sourced submission, and any number of previews. State QUEUED, RUNNING, SUCCEEDED or FAILED, with the worker's token, like an execution. A preview job stores its draft mapping and digest |
+| `MappingVersion` | The confirmed mapping content and digest, the version number, the stated facts, the preview it was confirmed from and who confirmed it. It can never be changed; the database refuses a heading row other than 1 or an unconfirmed unit price |
+| `Submission` | Now also its import source, its confirmed mapping version and the chosen worksheets |
+| `Execution` | Now also the mapping version the Manager approved |
+
+### 10.3 What the Seller must confirm
+
+| Fact | Rule |
+| --- | --- |
+| Preview | The latest preview of this submission, finished successfully, with the same digest |
+| Heading row | Must be row 1. Title rows above the header are S1.4 |
+| Unit price | `unit_price_is_selling_price` must be true. A line total is never divided |
+| Return convention | `NEGATIVE_QUANTITY`, `INVOICE_PREFIX_C`, `NO_RETURNS`, or `STATUS_COLUMN` with `order_status` mapped. Recorded now; validation uses it from S1.5 |
+| Currency, time zone, date order | Must equal the profile: `PKR`, `Asia/Karachi`, `DMY` for `pk-retail` |
+| Customer ID | Refused if its column name looks like a phone column, or if any preview value looks like a Pakistani mobile number |
+
+A version is reused when the source already has one with the same digest and the same facts. Otherwise a new version gets the next number. Confirming again before processing starts replaces the submission's mapping. Once processing has started, the mapping cannot change.
+
+### 10.4 Suggestions
+
+Suggestions come from a short list of common labels (for example `Bill No`, `Qty`, `Rate`, `SKU`). They only fill in the form. `Amount`, `Total`, `Value` and `Cost` are never suggested as the unit price. A phone-like label is never suggested as the customer ID. When two columns suggest the same field, neither is suggested. The inspection also says whether the header equals the source's latest confirmed version, and which other sources have exactly this header.
+
+### 10.5 Order numbers starting with `C`
+
+The interpretation marks an order number that starts with `C` as a cancellation. For a shop that has not declared `INVOICE_PREFIX_C`, that would be wrong. The preview counts such rows and confirmation refuses them. Before the first binding, the worker counts them in the whole file and stops with `order_id_prefix_c` if there are any. Only a count is logged, never a value.
+
+### 10.6 The `pk-retail` profile
+
+`pk-retail` version 1: `DMY`, `Asia/Karachi`, `PKR`, with the non-product list `DELIVERY` and `COD-FEE`. It is added to the processing profiles and to the validation registries; no existing entry changed. Only `pk-retail` takes a mapping. `pk-presentation` stays the canonical demo profile.
+
+### 10.7 Privacy
+
+- Inspection results hold the file's column names. Preview results hold at most 20 rows of mapped columns only. Unmapped columns, such as phone numbers, are never read into a preview.
+- A preview's sample rows are removed when the Manager starts processing. Counts, flags and the digest stay. Previews of submissions that are never processed keep their rows (limit below).
+- Errors and logs name only Standard Format fields, positions and counts.
+
+### 10.8 Endpoints
+
+The endpoints, permissions and error codes are listed in [`backend-api-integration.md`](backend-api-integration.md#import-mapping-endpoints--s12-2026-12-25).
+
+### 10.9 Limits of S1.2
+
+- Not live yet: the Docker worker image does not have this code. The migration is not applied to the owner's database. Both are S1.3 steps that need the owner's approval.
+- The 20 preview rows are a sample. A problem in later rows shows only when the file is processed. The `C` check is the only whole-file check before binding.
+- A Seller can still choose a column holding names as `customer_id`; only phone numbers are caught.
+- Preview rows of a submission that is never started stay until the submission is removed.
+- A worksheet title row, or a separate date and time column, is not supported yet (S1.4).
+
+### 10.10 Tests
+
+| File | Covers | Status |
+| --- | --- | --- |
+| `apps/etl/tests/test_import_preview.py` | Header inspection for CSV and XLSX, including empty and unusable sheets; preview values, interpretation and issues; nothing unmapped read; the whole-file `C` count | TESTED on Windows, 2026-12-25 |
+| `apps/submissions/tests/test_import_mapping.py` | Import sources, upload with a source, inspection, preview, every confirmation refusal, version reuse, R-B permissions, the Manager's digest, preview row removal, worker scope, failure codes, sweep, Celery and polling dispatch, the `C` check | TESTED on Windows (SQLite), 2026-12-25 |
+| `apps/submissions/tests/test_import_mapping_postgres.py` | A confirmed mapping processed end to end by the real worker with `file-parser-v2`; a canonical file still `file-parser-v1`; database rules | POSTGRES VERIFIED on Windows, 2026-12-25 |

@@ -415,3 +415,22 @@ Rename while reading, and the `file-parser-v2` recipe for mapped files only, wer
 | S1.5 | `rules-v1.2` for a shop's return convention | A short design first |
 
 At the ETL level, S1.1 covers AC-1, AC-5 and the reading part of AC-4. For AC-2, three different layouts stage the same rows, row keys and totals. A mapped CSV is read as text, by decision, so its staged values can differ from the same data in a canonical CSV. AC-3, AC-6, AC-7 and the review step of AC-4 belong to S1.2. See the [project-state record](PROJECT_STATE.md#2026-12-25--standard-sales-format-step-s11-accepted) and the [contract](import-mapping-contract.md).
+
+## 2026-12-25 — Step S1.2 accepted
+
+The owner accepted S1.2 on 2026-12-25: mapping records, header inspection and preview by the worker, the API and the `pk-retail` profile. See the [project-state record](PROJECT_STATE.md#2026-12-25--standard-sales-format-step-s12-accepted).
+
+| Step | Status |
+| --- | --- |
+| S1.1 | FORMALLY OWNER ACCEPTED; committed locally |
+| S1.2 | FORMALLY OWNER ACCEPTED on 2026-12-25; committed locally; not live |
+| S1.3 | Next: screens, order-sheet template, migration and worker rebuild, live run |
+| S1.4 | Only if needed |
+| S1.5 | A short design first |
+
+Against the acceptance criteria above:
+
+- **AC-3.** The preview request refuses missing required fields, repeated fields, a reused column and unusable or repeated headings before anything is read. `Amount`, `Total`, `Value` and `Cost` are never suggested as the unit price, and confirmation needs an explicit "selling price per unit". A mapped file stages only its mapped columns, so a clash with an existing canonical-name column cannot reach staging.
+- **AC-4.** Every file for an import source stops for the Seller's confirmation; the inspection shows whether its header equals the latest confirmed version. A change in columns or facts creates a new version.
+- **AC-6.** Each import source keeps its own versions. The inspection lists other sources with exactly the same header; it never switches source.
+- **AC-7.** The source is always the one the Seller selected at upload. No dedicated test pairs two sources with identical headers and different meanings; that is covered by design, not by a test. A line total without a unit price cannot be confirmed.

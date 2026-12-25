@@ -2636,3 +2636,51 @@ The full suite includes the 78 new tests: 73 without a database and 5 on Postgre
 ### Git
 
 The work is uncommitted on `feat/etl-import-mapping`, created from `main` at `a7413cc`. The owner approves the separate code and documentation commits, the push and the PR.
+
+## 2026-12-25 — Standard Sales Format step S1.2 accepted
+
+**IMPLEMENTED · TESTED · LOCALLY VERIFIED · POSTGRES VERIFIED · FORMALLY OWNER ACCEPTED on 2026-12-25. Linux CI NOT VERIFIED. DOCKER NOT VERIFIED. Not live.**
+
+The owner accepted step S1.2 on 2026-12-25 ("Accept S1.2, commit it locally, continue"), including the additions to contract `api-10a-v1` listed below. Before S1.2 the owner chose: the same branch as S1.1, with one local commit per stage and one PR after all stages (this replaces the earlier "own new branch" note for S1.2); a new read-only ETL service; at most 20 preview rows of mapped columns, kept until processing starts; and only the Seller creating import sources and confirming mappings. The contract is [import-mapping-contract.md](import-mapping-contract.md) §10.
+
+### What was accepted
+
+- **Records and migration.** `submissions/0002_import_mapping` adds `ImportSource`, `SubmissionJob` (one header inspection per sourced submission, and previews) and `MappingVersion` (never changed after it is saved). `Submission` gains its import source, confirmed mapping version and chosen worksheets; `Execution` gains the mapping version the Manager approved. No ETL model or migration changed.
+- **Read-only ETL service.** `apps/etl/import_preview.py`: `inspect_file`, `preview_file` and `count_prefix_c_orders`. They read through the accepted snapshot custody and readers and write nothing to the database. This is the fourth group of ETL services the submissions app uses.
+- **Flow.** The Seller creates an import source, uploads a file for it, sees the header with suggestions, asks for a preview and confirms it with the stated facts (heading row 1, unit price is the selling price, return convention, PKR, Asia/Karachi, DMY). The Manager approves by starting processing with the mapping's digest; starting removes the preview's sample rows. The worker reads the file through the approved version (`file-parser-v2`). The Admin reads everything. Files without an import source behave exactly as before.
+- **`pk-retail` profile, version 1.** `DMY`, `Asia/Karachi`, `PKR`, non-product list `DELIVERY`, `COD-FEE`. Added to the processing profiles and the validation registries, with pinned digests. No existing entry changed.
+- **Order numbers starting with `C`.** Refused at confirmation when they appear in the preview, and checked in the whole file by the worker before binding (`order_id_prefix_c`), unless the shop declared `INVOICE_PREFIX_C`.
+- **Contract `api-10a-v1` additions (owner accepted).** Endpoints M1 to M6; S1 takes an optional `import_source`; E1 takes `mapping_digest` for a sourced submission; S2 and S3 gain `import_source`, `mapping_state`, `mapping` and `selected_sheets`; new error codes; new CONTENT failure codes `mapping_mismatch` and `order_id_prefix_c`; the `unsupported_profile` message is now "The profile is not supported." Two pinned Volume 10a tests were extended for these additions. Details: [backend-api-integration.md](backend-api-integration.md#import-mapping-endpoints--s12-2026-12-25).
+
+### Evidence
+
+All runs on Windows on 2026-12-25 at the uncommitted change on `feat/etl-import-mapping` (base `e0a0223`). Logs are in the owner's Downloads folder (`s1.2-*`).
+
+| Check | Who | Result |
+| --- | --- | --- |
+| Focused run with PostgreSQL required: all submissions tests, `test_import_preview.py`, `test_column_mapping.py`, `test_column_mapping_postgres.py`, `test_source_profile_characterization.py`, `test_registries.py` | Claude | 532 passed, 0 failures, 0 skips |
+| `test_import_mapping_postgres.py`: a confirmed mapping processed end to end by the real worker with `file-parser-v2`; a canonical file still `file-parser-v1`; database rules | Claude | 3 of 3 passed |
+| Full suite, PostgreSQL required | Owner | 2,921 collected: 2,878 passed, 43 allowed skips, 0 failures, 0 errors, in 52 min 51 s |
+| Skip checker with `ci/allowed_skips_windows.txt` | Claude, on the owner's results file | RESULT: PASS |
+| `manage.py check`, `makemigrations --check --dry-run`, Ruff, Black, isort, whitespace | Claude | Clean on the final code |
+
+The full suite ran from 17:14 to 18:07; the Windows power log shows the laptop first entered standby at 18:42, after the run. It took twice as long as S1.1 because twelve tests that use the separate source database each waited about two minutes longer than in S1.1; all of them passed. The cause of that wait was not established. One existing PytestWarning (`record_property` with `xunit2`) also appeared in S1.1.
+
+**Defect found during testing.** PostgreSQL refused the confirmation step's row lock (`FOR UPDATE` on the nullable side of a join), which SQLite had allowed. Fixed by locking only the submission row; the PostgreSQL tests cover it.
+
+**Review.** Self-review by Claude only. No independent review was done for this step.
+
+### Limits
+
+- Not live. The Docker worker image does not contain this code, and `submissions 0002` is not applied to the owner's database. Both are S1.3 steps that need separate owner approval.
+- The preview is a 20-row sample. Apart from the whole-file `C` check, problems in later rows show only when the file is processed. The `C` check reads the file one extra time.
+- A Seller can still choose a column of names as `customer_id`; only phone-like labels and values are caught.
+- Preview rows of a submission that is never started are kept.
+- A reused mapping version keeps the preview it was first confirmed from.
+- The sweep's removal of late preview rows is tested on SQLite only.
+- Title rows, separate date and time columns (S1.4) and the return convention in validation (S1.5) are not covered. Screens are S1.3.
+- Linux CI is NOT VERIFIED.
+
+### Git
+
+On the owner's instruction, S1.2 is committed locally on `feat/etl-import-mapping` in one code commit and one documentation commit, after the two S1.1 commits. Nothing is pushed. The push and the single PR follow after the later stages, each with the owner's approval.

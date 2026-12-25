@@ -247,3 +247,5 @@ Profile `pk-presentation` v1: `Asia/Karachi` (UTC+05:00), `DMY`, PKR. Cutoff 202
 - A shop column that holds a line total, with no unit price, stops the import. No price is computed.
 
 The selling-price confirmation, preview and saved mapping versions are step S1.2. The rules in §2 to §9 are unchanged, and D10 still describes the presentation dataset.
+
+**Note added 2026-12-25 for step S1.2 (owner accepted).** The Seller now confirms, for each mapping version, that the unit-price column is the selling price of one unit, and states the shop's return convention (`NEGATIVE_QUANTITY`, `INVOICE_PREFIX_C`, `STATUS_COLUMN` or `NO_RETURNS`), currency, time zone and date order. The convention is recorded only; validation still applies `rules-v1.1` until S1.5. Because the interpretation reads an order number starting with `C` as a cancellation, a mapped file with such order numbers is refused unless the shop declared `INVOICE_PREFIX_C`. See the [contract](import-mapping-contract.md) §10.

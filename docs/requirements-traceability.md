@@ -4,7 +4,7 @@
 | --- | --- |
 | Author | M Arslan Ahmad (project owner) |
 | Version | 5, import mapping step S1.1 (version 4 covered the Volume 5 evidence review) |
-| Date | 2026-11-30; updated 2026-12-03 for the accepted Gates 2 and 4, and 2026-12-12 for the accepted Volume 10a and 2026-12-20 for the Volume 5 evidence review, and 2026-12-25 for import mapping step S1.1 (§3.1) |
+| Date | 2026-11-30; updated 2026-12-03 for the accepted Gates 2 and 4, and 2026-12-12 for the accepted Volume 10a and 2026-12-20 for the Volume 5 evidence review, and 2026-12-25 for import mapping steps S1.1 (§3.1) and S1.2 (§3.2) |
 | Requirements baseline | Thesis Chapters 1–4: FR-01..FR-25 (§3.3, pp. 45–48) and NFR-01..NFR-14 (§3.6, pp. 55–59) |
 | Code baseline | `main` at `a749c326ded2e2949c74467e891bbd86d1c7dc60` (PR #21) for the rows last updated before 2026-12-12. Volume 10a rows: `main` at `25255052e9f7d3df1280008f3f1e10826b72b4f0` (PR #25), with the frontend in PR #26. |
 | Volume 5 | [20 December checkpoint](PROJECT_STATE.md#volume-5-evidence-review) and [acceptance evidence](validation-gate-5.6-plan.md). Gate 5.5 corrections and final integration require their own evidence. |
@@ -95,6 +95,19 @@ The owner accepted step S1.1 of the Standard Sales Format on 2026-12-25. See the
 | FR-14 | A return line keeps its negative quantity in every mapped layout (the three-layout tests). | A shop's own return convention: S1.5 |
 | FR-20 | A customer declared "not supplied" is staged blank (`test_declarations_build_blank_and_copied_columns`). | Enforcement downstream is unchanged |
 | NFR-14 | No unmapped value, invented phone number or shop column name appears in staged rows, logs or errors (`test_unmapped_personal_data_reaches_no_row_log_or_error`, `test_repr_hides_shop_column_names` and the PostgreSQL tests). | — |
+
+### 3.2 Import mapping, step S1.2 (added 2026-12-25)
+
+The owner accepted step S1.2 on 2026-12-25. See the [project-state record](PROJECT_STATE.md#2026-12-25--standard-sales-format-step-s12-accepted) and the [contract](import-mapping-contract.md) §10. The statuses in §2 and §3 are unchanged; this table adds evidence only. Tests are in `apps/etl/tests/test_import_preview.py`, `apps/submissions/tests/test_import_mapping.py` and `test_import_mapping_postgres.py`, run on Windows on 2026-12-25. Linux CI is NOT VERIFIED. Not live in the Docker worker.
+
+| ID | What S1.2 adds | Still open |
+| --- | --- | --- |
+| FR-05 | A Seller chooses an import source at upload; the worker reads the header and a 20-row preview through the draft mapping; the Seller confirms and the Manager approves with the digest; the worker processes the file through that version (`test_a_confirmed_mapping_is_processed_with_file_parser_v2`) | Screens and a live run: S1.3 |
+| FR-06 | Refusals are shown with exact codes and messages that name only Standard Format fields (`test_a_bad_draft_is_refused_without_shop_column_names`, `test_a_confirmation_needs_every_fact`); a file that no longer matches its mapping fails with `mapping_mismatch` | Showing them on screen: S1.3 |
+| FR-07 | The confirmed version is never changed and is recorded on the execution; the receipt's recipe pins it (`test_a_confirmed_mapping_is_never_changed`, the PostgreSQL test) | — |
+| FR-14 | The return convention is stated at confirmation; `C` order numbers are refused unless the shop declared that convention (`test_the_worker_finds_a_c_order_beyond_the_preview`) | Using the convention in validation: S1.5 |
+| FR-20 | `customer_id` may be declared not supplied; a phone column or phone-like values cannot be the customer ID (`test_phone_numbers_in_the_customer_column_block_confirmation`) | Names chosen as customer IDs are not detected |
+| NFR-14 | Unmapped columns never enter a preview, staging, log or error; sample rows are removed when processing starts (`test_a_preview_reads_the_first_rows_through_the_draft`, `test_the_manager_starts_processing_with_the_confirmed_digest`) | Rows of never-started previews are kept |
 
 ## 4. Evidence gaps against the thesis verification procedures
 

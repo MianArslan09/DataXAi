@@ -469,3 +469,14 @@ On 2026-12-24 the owner approved Stage 1 of the DataXAi Standard Sales Format (s
 - Logs, errors and the mapping's printed form may name Standard Format fields and give counts or positions. They never contain cell values or the shop's column names.
 - Do not change `CANONICAL_COLUMNS`, SER-v1, `AliasMapper`, `row-key-v1`, `interpretation-v2` or contract C8. `rules-v1.1` stays.
 - Step S1.2 (mapping records, preview, API and the `pk-retail` profile) starts only on the owner's "accepted, continue", on its own new branch after the owner approves it. Later steps keep their own gates.
+
+## 2026-12-25 — Standard Sales Format step S1.2 accepted
+
+The owner formally accepted S1.2 on 2026-12-25: mapping records, worker header inspection and preview, the API and the `pk-retail` profile. It is **IMPLEMENTED · TESTED · LOCALLY VERIFIED · POSTGRES VERIFIED** on Windows; Linux CI and the Docker worker are NOT VERIFIED, and it is not live. See the [dated record](docs/PROJECT_STATE.md#2026-12-25--standard-sales-format-step-s12-accepted). S1.1 and S1.2 are committed locally on `feat/etl-import-mapping`; the owner chose one branch with a commit per stage and one PR at the end, which supersedes the S1.1 note about a new branch for S1.2.
+
+- Keep the R-B rule for mapping: only the Seller creates import sources, previews and confirms; the Manager approves by starting with the mapping digest; the Admin reads.
+- The web process never opens an uploaded file. Inspection and preview run only as worker jobs, through the read-only `etl.import_preview` service.
+- A preview keeps at most 20 rows of mapped columns, removed when processing starts. Never store unmapped columns.
+- A `MappingVersion` is never changed. Only `pk-retail` takes a mapping; `pk-presentation` stays canonical. Add registry entries only after the existing ones.
+- Lock only the submission row (`select_for_update(of=("self",))`) when the query joins a nullable relation; PostgreSQL refuses the join lock.
+- Before going live (S1.3): back up the database, apply `submissions 0002` from the Docker worker, and rebuild the worker image, each as its own owner-approved step.
