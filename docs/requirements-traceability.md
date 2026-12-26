@@ -135,3 +135,7 @@ These gaps are recorded, not scheduled. **None is executed in Volume 4.9 unless 
 - Cite the dated `PROJECT_STATE.md` checkpoint and the test files.
 - Keep earlier statuses in Git history rather than rewriting them in place.
 - An **E** status needs recorded execution evidence. Implementation alone is not enough.
+
+## Note added 2026-12-26 — FR-14 and step S1.5
+
+Validation now uses the shop's declared return convention (`rules-v1.2`): a negative-quantity return is no longer flagged, a `NO_RETURNS` shop's negative quantity is flagged `NO_RETURNS_DECLARED`, and a status-column shop is read through the listed return words. Evidence: `apps/validation/tests/test_return_conventions.py` and the runs tests, TESTED on Windows by Claude on 2026-12-26. The PostgreSQL check in `test_import_mapping_postgres.py` is NOT VERIFIED until CI runs.

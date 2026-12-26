@@ -6,6 +6,8 @@
 
 **Status of step S1.3 (2026-12-26): IMPLEMENTED, TESTED, LOCALLY VERIFIED, POSTGRES VERIFIED and DOCKER VERIFIED on Windows. The owner's full suite gave 2,925 passed, 43 allowed skips, 0 failures; the browser suite 88 passed; a live run in the Docker worker sealed a mapped file. FORMALLY OWNER ACCEPTED on 2026-12-26.** See §11. Linux CI is NOT VERIFIED.
 
+**Status of step S1.5 (2026-12-26): IMPLEMENTED and TESTED by Claude's quick checks; POSTGRES NOT VERIFIED; FORMALLY OWNER ACCEPTED on 2026-12-26.** Validation now follows the declared return convention under `rules-v1.2`. See [`validation-rules-v1.2-design.md`](validation-rules-v1.2-design.md).
+
 ## 1. Why this exists
 
 Every shop names its columns differently. A Pakistani POS export may say `Bill No`, `Qty` and `Rate`, where DataXAi expects `Invoice`, `Quantity` and `Price`. Before this work, DataXAi refused any file without its eight exact column names.
@@ -158,7 +160,7 @@ Here `Amount` (a line total) and `Mobile` (a phone number) are not imported.
 | Refusing an order number that starts with `C` for a shop that does not use the `C` convention | S1.2 worker check built (§10.5); S1.5 for validation |
 | Screens, order-sheet template and live run | S1.3, built (§11) |
 | Title rows above the header, and separate date and time columns | S1.4 (only if needed) |
-| The shop's declared return convention in validation (`rules-v1.2`) | S1.5 |
+| The shop's declared return convention in validation (`rules-v1.2`) | S1.5, built ([design](validation-rules-v1.2-design.md)) |
 
 ## 9. Tests
 

@@ -123,3 +123,7 @@ The optional switches `--rules-version`, `--thresholds-version` and `--contract-
 For example, a non-product with a negative price increases both the negative-price finding count and the non-product classification count. It belongs only to the held bucket in each use. Never subtract the full classification count again. Warehouse compatibility remains a separate decision.
 
 **In plain language:** Check the import and run status first. Then read faults, holds, exclusions and possible repeats separately. A report describes what happened without changing any sale.
+
+## Note added 2026-12-26 — return conventions (S1.5)
+
+A mapped (`pk-retail`) import needs `--return-convention`, one of `INVOICE_PREFIX_C`, `NEGATIVE_QUANTITY`, `NO_RETURNS` or `STATUS_COLUMN`. Use the convention confirmed with its mapping; the command refuses a mapped import without one. Template imports need no switch and accept only `INVOICE_PREFIX_C`. The worker reads the convention from the import's confirmed mapping by itself.

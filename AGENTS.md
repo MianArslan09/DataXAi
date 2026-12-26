@@ -509,3 +509,11 @@ The owner formally accepted S1.3 on 2026-12-26: screens, the order sheet and a l
 - Never show customer ID values on screen. Keep the order sheet a heading row only, with no formatted cells below it.
 - From 2026-12-25 the owner runs tests and rollout steps manually; give short PowerShell steps.
 - S1.4 waits for a real shop file that needs it. S1.5 starts with a short design for the owner.
+
+## 2026-12-26 — Standard Sales Format step S1.5 accepted
+
+The owner formally accepted S1.5 on 2026-12-26: validation follows the shop's declared return convention under `rules-v1.2`, and `rules-v1.1` is retired. It is IMPLEMENTED and TESTED by Claude's quick checks only. PostgreSQL, the full suite and Linux CI are NOT VERIFIED; the owner relies on CI for the pull request. See the [dated record](docs/PROJECT_STATE.md#2026-12-26--standard-sales-format-step-s15-accepted).
+
+- R06 is the only rule that reads the convention. Never treat a negative quantity as a fault for a `NEGATIVE_QUANTITY` shop, and never hold a row for R06.
+- A mapped import's validation must pin its declared convention; template files keep `INVOICE_PREFIX_C`. A new word list or convention is a new rules version.
+- S1.4 waits for a real shop file. Next is the single pull request for S1.1 to S1.5, then a worker rebuild, each with the owner's approval.

@@ -115,3 +115,7 @@ Logs: `D:\DataXAi-Archive\validation-api-2026-12-25`.
 
 **NOT VERIFIED:** a worker image rebuilt with this code, the migration on the real `dataxai`
 database, and an independent review.
+
+## Note added 2026-12-26 — `rules-v1.2` (import mapping S1.5)
+
+New validations use `rules-v1.2`. It changes only R06: which rows count as returns follows the return convention confirmed with the import's mapping, and template files keep the `C` rule. Each run pins its `return_convention`. Results made with `rules-v1.1` now return 409 `validation_report_outdated`, and V3 can replace them. R06 findings can carry the reason `NO_RETURNS_DECLARED` or `STATUS_DISAGREES`. The API shape is unchanged. See [`validation-rules-v1.2-design.md`](validation-rules-v1.2-design.md).

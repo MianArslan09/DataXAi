@@ -2820,3 +2820,38 @@ Self-review only. No independent review of S1.3.
 ### Git
 
 Local commits on `feat/etl-import-mapping`, not pushed. Push and the single pull request wait for the owner's approval after the remaining stages.
+
+## 2026-12-26 — Standard Sales Format step S1.5 accepted
+
+M Arslan Ahmad formally accepted step S1.5 on 2026-12-26 ("Accept S1.5 and commit"), after approving its design with decisions D1 to D4 as recommended. **IMPLEMENTED · TESTED** by Claude's quick checks on Windows. **POSTGRES NOT VERIFIED; full suite NOT VERIFIED; Linux CI NOT VERIFIED.** The owner chose not to rerun the suite locally and to rely on CI for the pull request. See the [design and implementation notes](validation-rules-v1.2-design.md).
+
+### What was accepted
+
+- `rules-v1.2` changes only R06. Which rows count as returns follows the return convention confirmed with the mapping: `NEGATIVE_QUANTITY` is never flagged, `NO_RETURNS` flags a negative quantity, `STATUS_COLUMN` reads the word list `return-status-v1`, and `INVOICE_PREFIX_C` keeps the `rules-v1.1` decision. Template files keep `INVOICE_PREFIX_C`.
+- Each run pins `return_convention`; a mapped import must name it. The worker takes it from the mapping the import was read with.
+- `rules-v1.1` is retired. Its results are reported as outdated and can be replaced.
+- The confirmation screen lists the return words, and the validation screen explains the two new reasons.
+
+### Evidence
+
+| Check | Who | Result |
+| --- | --- | --- |
+| `test_return_conventions`, `test_row_checks`, `test_registries`, `test_runs` | Claude | 120 passed |
+| `test_jobs` | Claude | 15 passed |
+| Browser specs `import-mapping`, `validation-api` | Claude | 10 passed |
+| Ruff, Black, isort, `tsc`, Prettier | Claude | Clean |
+| PostgreSQL tests, full Python suite, full browser suite | — | NOT VERIFIED |
+
+### Review
+
+Self-review only. No independent review.
+
+### Limits
+
+- The changed PostgreSQL tests (`test_dataset_postgres.py`, `test_import_mapping_postgres.py`) have not run.
+- Not live. The worker image still runs the earlier code, and a rebuild is a separate owner-approved step. No migration is needed.
+- The status word list is English only.
+
+### Git
+
+Local commits on `feat/etl-import-mapping`, not pushed. S1.4 is deferred until a real shop file needs it. Next: push and the single pull request, each with the owner's approval.

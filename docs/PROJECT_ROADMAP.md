@@ -456,3 +456,13 @@ Against the acceptance criteria above:
 | S1.5 | The declared return convention in validation (`rules-v1.2`) | Next: a short design for the owner first |
 
 Open decisions: removing customer ID values from the preview API, and making the layout an explicit choice once a shop has layouts.
+
+## 2026-12-26 — Step S1.5 accepted
+
+| Step | Status |
+| --- | --- |
+| S1.1 to S1.3 | Accepted, committed locally |
+| S1.4 | Deferred until a real shop file needs it |
+| S1.5 | Accepted 2026-12-26 on quick checks; PostgreSQL and the full suite are left to CI |
+
+Next: push `feat/etl-import-mapping`, open one pull request for S1.1 to S1.5, and after the merge rebuild the worker. Each step needs the owner's approval.
