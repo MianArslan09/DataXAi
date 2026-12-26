@@ -93,6 +93,11 @@ PINNED = {
         "rules",
         "rules-v1.1",
     ): "b72f5cd16a766672f34af9be886b6dc426147ce6208d281c3a0a9905eaf1156e",
+    # Import mapping S1.5 (added 2026-12-26).
+    (
+        "rules",
+        "rules-v1.2",
+    ): "cc35bb68bbc92852cd7571e30457127c01ccb74d3eff981af83a1e8146cc7b82",
     (
         "thresholds",
         "thresholds-v1",
@@ -135,8 +140,8 @@ def test_registry_digests_are_pinned(kind, key):
 
 
 def test_c1_changes_only_the_stock_code_input_and_keeps_history():
-    assert registries.DEFAULT_RULES_VERSION == "rules-v1.1"
-    assert registries.ACTIVE_RULES == {"rules-v1.1"}
+    # rules-v1.1 is retired by S1.5 (test_return_conventions) but keeps its meaning.
+    assert "rules-v1.1" in registries.RULES
     previous = registries._plain(registries.RULES["rules-v1"].definitions)
     x01 = next(item for item in previous["classifications"] if item["id"] == "X01")
     assert x01["inputs"] == ["raw:stock_code", "non_product_list"]

@@ -100,6 +100,8 @@ const reasons: Record<string, string> = {
   AMBIGUOUS_DATE_FORMAT: 'Day and month cannot be told apart',
   DATE_ORDER_CONFLICT: 'Day and month are in the wrong order',
   INVALID_CALENDAR_DATE: 'This date does not exist',
+  NO_RETURNS_DECLARED: 'A negative quantity, but the shop declared no returns',
+  STATUS_DISAGREES: 'The quantity and the order status disagree',
 }
 
 const emptyReasons: Partial<Record<FieldCheck, string>> = {

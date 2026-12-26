@@ -208,6 +208,16 @@ export const returnConventions: { value: ReturnConvention; label: string }[] = [
   { value: 'NO_RETURNS', label: 'The file has no returns' },
 ]
 
+// The status words validation reads as a return (rules-v1.2, list return-status-v1).
+export const returnStatusWords = [
+  'Returned',
+  'Return',
+  'Refunded',
+  'Refund',
+  'Cancelled',
+  'Canceled',
+]
+
 export interface SubmissionPage {
   count: number
   next: string | null

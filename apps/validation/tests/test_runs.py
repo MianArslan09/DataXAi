@@ -134,6 +134,9 @@ def test_a_list_version_the_profile_does_not_permit_is_refused():
     "request_",
     [
         {"rules_version": "rules-v1"},
+        {"rules_version": "rules-v1.1"},
+        {"return_convention": "NEGATIVE_QUANTITY"},
+        {"return_convention": "MINUS_SIGN"},
         {"rules_version": "rules-v2"},
         {"thresholds_version": "thresholds-v0"},
         {"contract_version": "etl-validation-handoff-v2"},
@@ -155,9 +158,10 @@ def test_defaults_are_resolved_and_pinned_at_request_time():
     assert uci.as_dict()["non_product_list"]["version"] == 2
     pinned = pk.as_dict()
     assert pinned["rules"] == {
-        "version": "rules-v1.1",
-        "digest": registries.RULES["rules-v1.1"].digest,
+        "version": "rules-v1.2",
+        "digest": registries.RULES["rules-v1.2"].digest,
     }
+    assert pinned["return_convention"] == "INVOICE_PREFIX_C"
     assert pinned["contract_version"] == "etl-validation-handoff-v1"
     assert pinned["row_key_version"] == "row-key-v1"
     assert pinned["evidence_schema"] == "interpretation-outcome-v2"
@@ -176,6 +180,21 @@ def test_the_input_digest_is_deterministic_and_changes_with_any_input():
     assert older.input_digest != default.input_digest
     other = factories.sealed_import(date_profile=factories.UCI_FORM)
     assert runs.resolve_inputs(other.pk).input_digest != default.input_digest
+
+
+def test_a_mapped_import_pins_its_declared_return_convention():
+    retail = factories.sealed_import(
+        date_profile=registries.SOURCE_PROFILES[("pk-retail", 1)].date_profile
+    )
+    refused(RefusalCode.UNKNOWN_VERSION, retail.pk)
+    refused(RefusalCode.UNKNOWN_VERSION, retail.pk, return_convention="MINUS_SIGN")
+    digests = set()
+    for convention in registries.RETURN_CONVENTIONS:
+        resolved = runs.resolve_inputs(retail.pk, return_convention=convention)
+        assert resolved.as_dict()["return_convention"] == convention
+        digests.add(resolved.input_digest)
+    # A different convention is a different run, never a reused one.
+    assert len(digests) == len(registries.RETURN_CONVENTIONS)
 
 
 def test_a_legacy_import_pins_its_legacy_evidence_schema():

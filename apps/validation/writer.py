@@ -22,6 +22,7 @@ class Rules:
     definitions: dict
     non_products: frozenset[str]
     uses: object
+    return_convention: str
 
     @classmethod
     def pinned(cls, pin):
@@ -32,6 +33,7 @@ class Rules:
             {rule["code"]: rule for rule in catalogue["row_checks"]},
             entry.codes,
             catalogue["uses"],
+            pin["return_convention"],
         )
 
 
@@ -102,7 +104,7 @@ def write_chunk(run_id, token, batch, chunk, rules):
                 raise RowStageError(number, position)
             try:
                 sale = Sale.at(batch, position)
-                row = evaluate(sale, rules.definitions, rules.non_products)
+                row = evaluate(sale, rules.definitions, rules.non_products, rules.return_convention)
                 decisions = buckets(row, rules.uses)
                 staged_id = batch.ids[position]
                 repeat = duplicates.link(firsts, key, staged_id)

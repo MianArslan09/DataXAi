@@ -311,7 +311,13 @@ test('a Seller matches columns, previews, confirms the facts and sees the confir
   await expect(confirm).toBeDisabled()
   await page.getByLabel('The first row of the file holds the column names.').check()
   await page.getByLabel(/is the selling price of one unit/).check()
-  await page.getByLabel('How does the file mark returns?').selectOption('NEGATIVE_QUANTITY')
+  const returns = page.getByLabel('How does the file mark returns?')
+  await returns.selectOption('STATUS_COLUMN')
+  await expect(page.getByText(/treats a line as a return when its status is one of/)).toContainText(
+    'Returned, Return, Refunded, Refund, Cancelled, Canceled',
+  )
+  await returns.selectOption('NEGATIVE_QUANTITY')
+  await expect(page.getByText(/treats a line as a return when its status/)).toHaveCount(0)
   await page.getByLabel(/Pakistani rupees/).check()
   await confirm.click()
   await expect(page.getByRole('heading', { name: 'Confirmed column mapping' })).toBeVisible()

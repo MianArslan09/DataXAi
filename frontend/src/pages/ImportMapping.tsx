@@ -7,6 +7,7 @@ import { number } from '../services/contracts'
 import {
   fieldLabel,
   returnConventions,
+  returnStatusWords,
   standardFields,
   type ConfirmedMapping,
   type DraftMapping,
@@ -642,6 +643,13 @@ export function ImportMapping({
                 ))}
               </select>
             </label>
+            {convention === 'STATUS_COLUMN' && (
+              <p className="soft-note">
+                Validation treats a line as a return when its status is one of:{' '}
+                {returnStatusWords.join(', ')}. Capital letters and spaces around the word do not
+                matter. Any other status is read as a sale.
+              </p>
+            )}
             {facts ? (
               <label className="check">
                 <input

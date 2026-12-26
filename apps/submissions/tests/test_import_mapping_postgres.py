@@ -23,6 +23,8 @@ from etl.tests.test_staging_persistence import application_postgres as applicati
 from submissions import worker
 from submissions.models import Execution, ImportSource, MappingVersion, Submission, SubmissionJob
 from submissions.tests import test_import_mapping as api
+from validation import jobs, runs
+from validation.exceptions import ValidationRefused
 
 
 @pytest.fixture
@@ -58,6 +60,13 @@ def test_a_confirmed_mapping_is_processed_with_file_parser_v2(root, activated, c
     recipe = proof.parser_recipe
     assert recipe["contract"] == "file-parser-v2"
     assert (recipe["mapping_digest"], recipe["mapping_version"]) == (body["digest"], 1)
+    # S1.5: validation pins the convention declared with the mapping it read.
+    declared = MappingVersion.objects.get(pk=execution.mapping_version_id).return_convention
+    assert jobs.return_convention(execution.ingestion_id) == declared
+    pinned = runs.resolve_inputs(execution.ingestion_id, return_convention=declared).as_dict()
+    assert pinned["return_convention"] == declared
+    with pytest.raises(ValidationRefused):
+        runs.resolve_inputs(execution.ingestion_id)
     assert (proof.source_rows, proof.staged_rows) == (3, 3)
     assert proof.safe_rows == 3
     header = StagingBatch.objects.filter(ingestion_id=execution.ingestion_id).get().header
@@ -92,6 +101,10 @@ def test_a_canonical_file_is_still_processed_with_file_parser_v1(root, activated
     proof = IngestionCompletionProof.objects.get(pk=execution.ingestion_id)
     assert proof.parser_recipe["contract"] == "file-parser-v1"
     assert "mapping_digest" not in proof.parser_recipe
+    # A template file keeps the UCI convention.
+    assert jobs.return_convention(execution.ingestion_id) is None
+    pinned = runs.resolve_inputs(execution.ingestion_id).as_dict()
+    assert pinned["return_convention"] == "INVOICE_PREFIX_C"
 
 
 def test_postgres_enforces_the_mapping_rules(root):

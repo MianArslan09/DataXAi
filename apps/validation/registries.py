@@ -203,9 +203,52 @@ def _c1_rules() -> RulesEntry:
     return RulesEntry("rules-v1.1", _frozen(definitions))
 
 
-DEFAULT_RULES_VERSION = "rules-v1.1"
-RULES = MappingProxyType({**_HISTORICAL_RULES, DEFAULT_RULES_VERSION: _c1_rules()})
-ACTIVE_RULES = frozenset(RULES).difference(_HISTORICAL_RULES)
+# --- Return conventions (import mapping S1.5) ---------------------------------------
+
+# The four conventions a Seller can declare when confirming a column mapping
+# (submissions.MappingVersion.ReturnConvention). Template files have no mapping and
+# keep the UCI convention, an order number starting with "C".
+RETURN_CONVENTIONS = ("INVOICE_PREFIX_C", "NEGATIVE_QUANTITY", "NO_RETURNS", "STATUS_COLUMN")
+TEMPLATE_RETURN_CONVENTION = "INVOICE_PREFIX_C"
+# Profiles whose files are read through a confirmed mapping, so a convention is declared.
+MAPPED_PROFILES = frozenset({"pk-retail"})
+
+
+def _s15_rules() -> RulesEntry:
+    """S1.5 changes only R06: which rows count as returns follows the declared convention."""
+    definitions = _plain(_c1_rules().definitions)
+    r06 = next(item for item in definitions["row_checks"] if item["id"] == "R06")
+    r06["inputs"] = [
+        "typed:quantity",
+        "typed:invoice_no",
+        "is_cancellation",
+        "raw:order_status",
+        "return_convention",
+    ]
+    r06["return_marker"] = {
+        "INVOICE_PREFIX_C": "is_cancellation",
+        "NEGATIVE_QUANTITY": "a negative quantity is a return; never flagged",
+        "NO_RETURNS": "none; a negative quantity is flagged NO_RETURNS_DECLARED",
+        "STATUS_COLUMN": "trimmed order status equals a listed word, ignoring case",
+    }
+    # return-status-v1, owner decision D1 (2026-12-26). Stored case-folded.
+    r06["return_status_words"] = [
+        "canceled",
+        "cancelled",
+        "refund",
+        "refunded",
+        "return",
+        "returned",
+    ]
+    return RulesEntry("rules-v1.2", _frozen(definitions))
+
+
+# rules-v1.1 is retired by S1.5 (owner decision D3): its results stay readable and
+# are reported as outdated, so a mapped import can be validated again.
+_RETIRED_RULES = MappingProxyType({**_HISTORICAL_RULES, "rules-v1.1": _c1_rules()})
+DEFAULT_RULES_VERSION = "rules-v1.2"
+RULES = MappingProxyType({**_RETIRED_RULES, DEFAULT_RULES_VERSION: _s15_rules()})
+ACTIVE_RULES = frozenset(RULES).difference(_RETIRED_RULES)
 
 
 # --- Dataset thresholds (D8) -----------------------------------------------------------

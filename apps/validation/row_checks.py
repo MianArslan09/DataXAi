@@ -1,5 +1,6 @@
 """R01–R06, X01–X02 and H01. All decisions are local to one staged position."""
 
+import math
 from decimal import Decimal
 
 import numpy as np
@@ -29,6 +30,10 @@ _DEPENDENCIES = {
     X01: ((R01, "stock_code"), (R04, "stock_code")),
     X02: ((R01, "external_customer_id"),),
 }
+# rules-v1.2: only the UCI convention reads the order number, so the others need
+# only a readable quantity.
+_QUANTITY_ONLY = ((R01, "quantity"), (R04, "quantity"))
+C_PREFIX = "INVOICE_PREFIX_C"
 Pair = tuple[Check, str]
 Finding = tuple[Check, str, str | None]
 
@@ -52,6 +57,10 @@ class Sale(_Strict):
     quantity: int | None
     unit_price: Decimal | None
     cancellation: bool | None
+    # The staged order status, trimmed and case-folded; None when blank. Mapped
+    # files only. Held in memory for the R06 decision, never stored or logged.
+    status_column: bool
+    order_status: str | None
 
     @classmethod
     def at(cls, batch: Batch, position: int):
@@ -73,6 +82,21 @@ class Sale(_Strict):
             return value.item() if isinstance(value, np.generic) else value
 
         customer_readable = "external_customer_id" not in unreadable
+        status_column = "order_status" in batch.source.data.columns
+        status = None
+        if status_column:
+            # By position, never by index label. Staged values are usually text or null.
+            value = batch.source.data["order_status"].array[position]
+            if isinstance(value, str):
+                status = value.strip().casefold() or None
+            elif not (
+                value is None
+                or value is pd.NA
+                or value is pd.NaT
+                or (isinstance(value, float) and math.isnan(value))
+            ):
+                # A number or date in a status cell is compared as its text form.
+                status = str(value).strip().casefold() or None
         return cls(
             conversions=evidence.conversions,
             date_issue=evidence.date_issue,
@@ -86,6 +110,8 @@ class Sale(_Strict):
             quantity=scalar("quantity"),
             unit_price=scalar("unit_price"),
             cancellation=scalar("is_cancellation"),
+            status_column=status_column,
+            order_status=status,
         )
 
 
@@ -97,11 +123,11 @@ class Assessment(_Strict):
     holds: tuple[HoldCode, ...]
 
 
-def blockers(findings):
+def blockers(findings, dependencies=_DEPENDENCIES):
     present = {(check, field) for check, field, _ in findings}
     return {
         code: matches
-        for code, inputs in _DEPENDENCIES.items()
+        for code, inputs in dependencies.items()
         if (matches := tuple(pair for pair in inputs if pair in present))
     }
 
@@ -115,7 +141,31 @@ def holds_for(findings, definitions, unknown):
     return tuple(holds)
 
 
-def evaluate(sale: Sale, definitions, non_products: frozenset[str]) -> Assessment:
+def _return_conflict(sale: Sale, rule, convention: str) -> tuple[bool, str | None]:
+    """R06 under the declared return convention. Returns (flagged, detail)."""
+    if sale.quantity is None:
+        raise RowStageError()
+    if convention == C_PREFIX:
+        if sale.cancellation is None:
+            raise RowStageError()
+        marker, detail = sale.cancellation, None
+    elif convention == "NEGATIVE_QUANTITY":
+        return False, None
+    elif convention == "NO_RETURNS":
+        marker, detail = False, "NO_RETURNS_DECLARED"
+    elif convention == "STATUS_COLUMN":
+        if not sale.status_column:
+            raise RowStageError()
+        marker = sale.order_status in rule["return_status_words"]
+        detail = "STATUS_DISAGREES"
+    else:
+        raise RowStageError()
+    return sale.quantity != 0 and (sale.quantity < 0) != marker, detail
+
+
+def evaluate(
+    sale: Sale, definitions, non_products: frozenset[str], convention: str = C_PREFIX
+) -> Assessment:
     findings = [(R01, name, code) for name, code in sale.conversions]
     if sale.date_issue:
         findings.append((R02, "invoice_date", sale.date_issue))
@@ -128,17 +178,19 @@ def evaluate(sale: Sale, definitions, non_products: frozenset[str]) -> Assessmen
     if sale.price_missing:
         findings.append((R04, "unit_price", None))
 
-    blocked = blockers(findings)
+    dependencies = (
+        _DEPENDENCIES if convention == C_PREFIX else {**_DEPENDENCIES, R06: _QUANTITY_ONLY}
+    )
+    blocked = blockers(findings, dependencies)
     if R05 not in blocked:
         if sale.unit_price is None:
             raise RowStageError()
         if sale.unit_price < 0:
             findings.append((R05, "unit_price", None))
     if R06 not in blocked:
-        if sale.quantity is None or sale.cancellation is None:
-            raise RowStageError()
-        if sale.quantity != 0 and (sale.quantity < 0) != sale.cancellation:
-            findings.append((R06, "quantity", None))
+        flagged, detail = _return_conflict(sale, definitions[R06], convention)
+        if flagged:
+            findings.append((R06, "quantity", detail))
 
     excluded = []
     if X01 not in blocked and sale.stock_code in non_products:

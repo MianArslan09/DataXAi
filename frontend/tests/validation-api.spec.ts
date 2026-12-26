@@ -35,7 +35,7 @@ const flags = [30, 1, 0, 0, 2, 3]
 const report: ValidationReport = {
   run_id: 'a7a0d6de-6a52-4c0e-8d54-7f3ce7f4e222',
   summary_digest: 'c'.repeat(64),
-  rules_version: 'rules-v1.1',
+  rules_version: 'rules-v1.2',
   thresholds_version: 'thresholds-v1',
   source_profile: 'pk-presentation',
   summary: {

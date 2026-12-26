@@ -88,12 +88,16 @@ def resolve_inputs(
     rules_version: str | None = None,
     thresholds_version: str | None = None,
     contract_version: str | None = None,
+    return_convention: str | None = None,
 ) -> ResolvedInputs:
     """Check the prerequisites in SRS §9.1 step 1 and pin the inputs. Reads only.
 
     ``non_product_list`` names a list as (owning profile name, list version); None
     means the import's profile default. Other versions default to their registry
     default. Defaults are resolved here, once, and stored with the run.
+
+    ``return_convention`` is the one the Seller declared for a mapped import. A
+    mapped profile must name it; any other profile keeps the template convention.
     """
     try:
         key = uuid.UUID(str(ingestion_id))
@@ -174,6 +178,21 @@ def resolve_inputs(
                 RefusalCode.LIST_VERSION_NOT_PERMITTED,
                 "The requested list version is not permitted for this source profile.",
             )
+    if profile.name in registries.MAPPED_PROFILES:
+        if type(return_convention) is not str or (
+            return_convention not in registries.RETURN_CONVENTIONS
+        ):
+            _refuse(
+                RefusalCode.UNKNOWN_VERSION,
+                "A mapped import needs the return convention declared with its mapping.",
+            )
+    elif return_convention is None:
+        return_convention = registries.TEMPLATE_RETURN_CONVENTION
+    elif return_convention != registries.TEMPLATE_RETURN_CONVENTION:
+        _refuse(
+            RefusalCode.UNKNOWN_VERSION,
+            "Only a mapped import can use another return convention.",
+        )
     product_list = registries.NON_PRODUCT_LISTS[list_key]
     rules = registries.RULES[rules_version]
     thresholds = registries.THRESHOLDS[thresholds_version]
@@ -199,6 +218,7 @@ def resolve_inputs(
             "digest": product_list.digest,
         },
         "thresholds": {"version": thresholds.version, "digest": thresholds.digest},
+        "return_convention": return_convention,
     }
     return ResolvedInputs(
         ingestion_id=key,
@@ -418,6 +438,7 @@ def _registry_digests_unchanged(pinned: dict) -> bool:
         and all(current[kind] == pinned[kind]["digest"] for kind in current)
         and pinned["contract_version"] in registries.CONTRACT_VERSIONS
         and pinned["row_key_version"] == registries.PINNED_ROW_KEY_VERSION
+        and pinned.get("return_convention") in registries.RETURN_CONVENTIONS
         and pinned["transformation_version"] in registries.EVIDENCE_SCHEMAS
         and registries.EVIDENCE_SCHEMAS[pinned["transformation_version"]].name
         == pinned["evidence_schema"]
