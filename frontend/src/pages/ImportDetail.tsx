@@ -29,11 +29,19 @@ import { ApiError } from '../services/apiClient'
 import { number } from '../services/contracts'
 import {
   executionEvidence,
+  type ConfirmedMapping,
   type ExecutionResponse,
   type ReceiptResponse,
   type SubmissionApi,
   type SubmissionResponse,
 } from '../services/submissions'
+import { ConfirmedMappingCard, ImportMapping } from './ImportMapping'
+
+const profileNames: Record<string, string> = {
+  'pk-presentation': 'Pakistan retail presentation',
+  'pk-retail': "Pakistan retail · the shop's own columns",
+}
+const profileName = (profile: string) => profileNames[profile] ?? profile
 
 function SubmissionSummary({
   submission,
@@ -317,9 +325,16 @@ function RunDetails({
             <dt>ETL ingestion ID</dt>
             <dd>{run.ingestion_id}</dd>
             <dt>Import profile</dt>
-            <dd>
-              {run.profile === 'pk-presentation' ? 'Pakistan retail presentation' : run.profile}
-            </dd>
+            <dd>{profileName(run.profile)}</dd>
+            {submission.mapping && (
+              <>
+                <dt>Column mapping</dt>
+                <dd>
+                  {submission.import_source?.name} · version {number(submission.mapping.version)} ·{' '}
+                  {submission.mapping.digest}
+                </dd>
+              </>
+            )}
             <dt>Interpretation version</dt>
             <dd>{run.transformation_version}</dd>
             {receipt && (
@@ -489,14 +504,18 @@ export function ImportDetail({
   api,
   submissionId,
   canStart,
+  canMap = false,
   validationPath,
 }: {
   api: SubmissionApi
   submissionId: string
   canStart: boolean
+  canMap?: boolean
   validationPath?: string
 }) {
   const [submission, setSubmission] = useState<SubmissionResponse | null>(null)
+  const [mapping, setMapping] = useState<ConfirmedMapping | null>(null)
+  const [remapping, setRemapping] = useState(false)
   const [accepted, setAccepted] = useState<ExecutionResponse | null>(null)
   const [error, setError] = useState('')
   const [starting, setStarting] = useState(false)
@@ -507,12 +526,22 @@ export function ImportDetail({
     let active = true
     setSubmission(null)
     setAccepted(null)
+    setMapping(null)
+    setRemapping(false)
     setError('')
     async function read() {
       try {
         const current = await api.getSubmission(submissionId)
         if (current.id !== submissionId) throw new Error('The submission reference does not match.')
-        if (active) setSubmission(current)
+        const confirmed =
+          current.mapping_state === 'CONFIRMED' && !current.execution
+            ? await api.getMapping(submissionId)
+            : null
+        if (confirmed && confirmed.digest !== current.mapping?.digest)
+          throw new Error('The confirmed mapping does not match this submission.')
+        if (!active) return
+        setMapping(confirmed)
+        setSubmission(current)
       } catch (cause) {
         if (active) setError(cause instanceof Error ? cause.message : 'Submission unavailable.')
       }
@@ -526,17 +555,25 @@ export function ImportDetail({
   const executionId = accepted?.id ?? submission?.execution?.id
   async function start() {
     if (!submission || !canStart || executionId || startingNow.current) return
+    if (submission.mapping_state === 'NEEDS_MAPPING') return
     startingNow.current = true
     setStarting(true)
     setError('')
     try {
-      const result = await api.startExecution(submission.id)
+      // Starting a mapped file approves exactly the mapping the Manager was shown.
+      const digest = submission.mapping_state === 'CONFIRMED' ? mapping?.digest : undefined
+      if (submission.mapping_state === 'CONFIRMED' && !digest)
+        throw new Error('The confirmed mapping is not loaded. Refresh the submission.')
+      const result = await api.startExecution(submission.id, digest)
       if (result.submission_id !== submission.id)
         throw new Error('The processing request does not match this submission.')
       setAccepted(result)
     } catch (cause) {
       if (cause instanceof ApiError && [403, 404].includes(cause.status)) setSubmission(null)
       setError(cause instanceof Error ? cause.message : 'Processing request unavailable.')
+      // The Seller changed the mapping since this page loaded: show the current one.
+      if (cause instanceof ApiError && cause.code === 'mapping_digest_mismatch')
+        setRefresh((n) => n + 1)
     } finally {
       startingNow.current = false
       setStarting(false)
@@ -563,20 +600,44 @@ export function ImportDetail({
       {submission ? (
         <>
           <SubmissionSummary submission={submission} />
+          {canMap && (submission.mapping_state === 'NEEDS_MAPPING' || remapping) && (
+            <ImportMapping
+              api={api}
+              submission={submission}
+              onConfirmed={() => setRefresh((n) => n + 1)}
+              onCancel={remapping ? () => setRemapping(false) : undefined}
+            />
+          )}
+          {mapping && !remapping && <ConfirmedMappingCard mapping={mapping} />}
           <div className="wide-grid import-execution">
             <Card title="Processing request" icon={Workflow}>
               <div className="padded stack">
                 <div className="phase-label">
                   <Clock3 size={18} />
-                  <strong>Ready for a Manager to start</strong>
+                  <strong>
+                    {submission.mapping_state === 'NEEDS_MAPPING'
+                      ? 'Waiting for the column mapping'
+                      : 'Ready for a Manager to start'}
+                  </strong>
                 </div>
                 <p>
-                  {canStart
-                    ? 'Start processing to stage the sales file and interpret its values and dates.'
-                    : 'A Manager can start processing this submission. Refresh to check its progress.'}
+                  {submission.mapping_state === 'NEEDS_MAPPING'
+                    ? canMap
+                      ? 'Match the columns, preview the file and confirm the mapping. A Manager can then start processing.'
+                      : 'The Seller must confirm how the columns of this file match DataXAi before processing can start.'
+                    : canStart
+                      ? submission.mapping_state === 'CONFIRMED'
+                        ? 'Check the confirmed mapping. Starting processing approves it and stages the file through it.'
+                        : 'Start processing to stage the sales file and interpret its values and dates.'
+                      : 'A Manager can start processing this submission. Refresh to check its progress.'}
                 </p>
                 <div className="action-row">
-                  {canStart && (
+                  {canMap && submission.mapping_state === 'CONFIRMED' && !remapping && (
+                    <button className="btn secondary" onClick={() => setRemapping(true)}>
+                      Change mapping
+                    </button>
+                  )}
+                  {canStart && submission.mapping_state !== 'NEEDS_MAPPING' && (
                     <button className="btn primary" disabled={starting} onClick={start}>
                       <Play size={15} />
                       {starting ? 'Requesting processing…' : 'Start processing'}
@@ -597,7 +658,13 @@ export function ImportDetail({
                     <dt>Submission reference</dt>
                     <dd>{submission.id}</dd>
                     <dt>Import profile</dt>
-                    <dd>Pakistan retail presentation</dd>
+                    <dd>{profileName(submission.profile)}</dd>
+                    {submission.import_source && (
+                      <>
+                        <dt>Import source</dt>
+                        <dd>{submission.import_source.name}</dd>
+                      </>
+                    )}
                   </dl>
                 </details>
               </div>

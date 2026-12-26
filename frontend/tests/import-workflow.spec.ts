@@ -33,6 +33,10 @@ const submission: SubmissionResponse = {
   created_at: created,
   processing_state: 'NOT_REQUESTED',
   execution: null,
+  import_source: null,
+  mapping_state: 'NOT_NEEDED',
+  mapping: null,
+  selected_sheets: null,
 }
 const running: ExecutionResponse = {
   id: executionId,
