@@ -4,6 +4,8 @@
 
 **Status of step S1.2 (2026-12-25): IMPLEMENTED, TESTED, LOCALLY VERIFIED and POSTGRES VERIFIED on Windows; the owner's full suite gave 2,878 passed, 43 allowed skips, 0 failures. FORMALLY OWNER ACCEPTED on 2026-12-25. Not live in the Docker worker (that needs the migration and the worker rebuild in S1.3). Linux CI is NOT VERIFIED.** See §10. Step S1.3 (screens) is not built yet.
 
+**Status of step S1.3 (2026-12-26): IMPLEMENTED, TESTED, LOCALLY VERIFIED, POSTGRES VERIFIED and DOCKER VERIFIED on Windows. The owner's full suite gave 2,925 passed, 43 allowed skips, 0 failures; the browser suite 88 passed; a live run in the Docker worker sealed a mapped file. FORMALLY OWNER ACCEPTED on 2026-12-26.** See §11. Linux CI is NOT VERIFIED.
+
 ## 1. Why this exists
 
 Every shop names its columns differently. A Pakistani POS export may say `Bill No`, `Qty` and `Rate`, where DataXAi expects `Invoice`, `Quantity` and `Price`. Before this work, DataXAi refused any file without its eight exact column names.
@@ -154,7 +156,7 @@ Here `Amount` (a line total) and `Mobile` (a phone number) are not imported.
 | Saving mappings, preview, suggestions, confirmation and the API | S1.2, built (§10) |
 | The `pk-retail` profile for uploads and validation | S1.2, built (§10.6) |
 | Refusing an order number that starts with `C` for a shop that does not use the `C` convention | S1.2 worker check built (§10.5); S1.5 for validation |
-| Screens, order-sheet template and live run | S1.3 |
+| Screens, order-sheet template and live run | S1.3, built (§11) |
 | Title rows above the header, and separate date and time columns | S1.4 (only if needed) |
 | The shop's declared return convention in validation (`rules-v1.2`) | S1.5 |
 
@@ -241,3 +243,36 @@ The endpoints, permissions and error codes are listed in [`backend-api-integrati
 | `apps/etl/tests/test_import_preview.py` | Header inspection for CSV and XLSX, including empty and unusable sheets; preview values, interpretation and issues; nothing unmapped read; the whole-file `C` count | TESTED on Windows, 2026-12-25 |
 | `apps/submissions/tests/test_import_mapping.py` | Import sources, upload with a source, inspection, preview, every confirmation refusal, version reuse, R-B permissions, the Manager's digest, preview row removal, worker scope, failure codes, sweep, Celery and polling dispatch, the `C` check | TESTED on Windows (SQLite), 2026-12-25 |
 | `apps/submissions/tests/test_import_mapping_postgres.py` | A confirmed mapping processed end to end by the real worker with `file-parser-v2`; a canonical file still `file-parser-v1`; database rules | POSTGRES VERIFIED on Windows, 2026-12-25 |
+
+## 11. Screens, order sheet and live run (step S1.3)
+
+Built on 2026-12-25 and 2026-12-26; FORMALLY OWNER ACCEPTED on 2026-12-26.
+
+### 11.1 Screens
+
+- **Upload.** A "File layout" choice: the DataXAi presentation template (no mapping, as before) or one of the shop's import sources of the same file type. The Seller can add a layout there. A mapped upload sends `import_source` and no `profile`.
+- **Mapping (Seller).** The page waits for the header check, then lists the twelve Standard Format fields with a column choice each, filled in from the suggestions. Product code may come from the product name; product code, product name and customer ID may be declared not in the file; optional fields default to not imported. Excel files choose worksheets. The preview shows counts, up to 20 rows of mapped fields, how each value was read and each row's issues; an UNRESOLVED row shows "Not interpreted". Customer IDs are never shown. Confirmation needs the heading row, the unit price as the selling price of one unit, the return convention and the profile's currency, time zone and date order. Any change after a preview blocks confirmation until a new preview.
+- **Manager.** While the mapping is missing the page says so and offers no start. Once confirmed, it shows the mapping (fields, facts, version, digest), and Start sends that digest.
+- After confirmation the Seller can reopen the mapping or keep it.
+
+### 11.2 Order sheet
+
+`frontend/public/templates/dataxai-order-sheet.csv` and `.xlsx` hold only a heading row: Order No, Date Time, Item Code, Item Name, Qty, Rate, Customer ID, Unit, Status, Discount, City, Payment Method. Every column is a known suggestion, so all twelve fields are matched for a shop that uses it. It still needs an import source; it is not the presentation template. No cell below the heading is formatted, because the Excel reader would read formatted empty rows as rows. `scripts/make_order_sheet_template.py` writes both files.
+
+### 11.3 Live run (2026-12-26)
+
+An invented CSV with columns Bill No, Bill Date, Item, Qty, Rate, Amount and Mobile, 10 rows, was uploaded with an import source, matched, previewed and confirmed by the Seller and started by the Manager in the Docker worker. The receipt: 10 received, 10 staged, 9 SAFE, 1 UNRESOLVED (a date without a time). Amount and Mobile were not imported. An upload made without choosing the layout failed with `missing_columns`, as a template upload should.
+
+### 11.4 Limits of S1.3
+
+- The preview API still sends customer ID values; only the screen hides them. A backend change needs the owner's decision.
+- The template is the default layout, which is easy to miss once a shop has layouts.
+- A second file of the same layout is filled in from the suggestions, not from the earlier confirmed mapping. Confirming the same choices reuses the version.
+- Linux CI and an independent review are NOT VERIFIED.
+
+### 11.5 Tests
+
+| File | Covers | Status |
+| --- | --- | --- |
+| `frontend/tests/import-mapping.spec.ts` | Layout choice and upload, matching, preview, confirmation, stale preview, `C` order numbers, Manager start with the digest, hidden customer IDs, reopening a mapping | TESTED (Playwright, fixture responses), 2026-12-26 |
+| `apps/submissions/tests/test_order_sheet_template.py` | Every Standard Format field suggested from the order sheet; the workbook holds only the heading row | TESTED on Windows, 2026-12-25 |

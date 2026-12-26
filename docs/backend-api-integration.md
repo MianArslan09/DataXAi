@@ -350,3 +350,5 @@ Step S1.2 of the Standard Sales Format ([`import-mapping-contract.md`](import-ma
 **Worker.** Jobs run under both Celery (`submissions.process_job`, sent after commit) and polling (`run_submission_worker` runs the oldest queued job before the oldest execution). The sweep fails a job running longer than `SUBMISSIONS_JOB_TIMEOUT_SECONDS` (default 600) with `worker_lost`, and sends queued jobs again like executions.
 
 **Rollout, not done yet.** Apply `submissions 0002` from the Docker worker after a backup, and rebuild the worker image so that it registers `submissions.process_job`. Both are separate owner-approved steps in S1.3.
+
+**Rollout done, 2026-12-25 and 2026-12-26 (S1.3).** The database was backed up first. The worker image was rebuilt and the migrations `submissions 0002` and `validation 0003` were applied from the Docker worker. The worker registers `submissions.process_job`, `validation.process_request` and `validation.sweep`. A mapped file was processed live; see [`import-mapping-contract.md`](import-mapping-contract.md) §11.3.

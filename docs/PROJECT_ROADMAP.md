@@ -444,3 +444,15 @@ Against the acceptance criteria above:
 - **AC-4.** Every file for an import source stops for the Seller's confirmation; the inspection shows whether its header equals the latest confirmed version. A change in columns or facts creates a new version.
 - **AC-6.** Each import source keeps its own versions. The inspection lists other sources with exactly the same header; it never switches source.
 - **AC-7.** The source is always the one the Seller selected at upload. No dedicated test pairs two sources with identical headers and different meanings; that is covered by design, not by a test. A line total without a unit price cannot be confirmed.
+
+## 2026-12-26 — Step S1.3 accepted
+
+| Step | Content | Status |
+| --- | --- | --- |
+| S1.1 | Reading files through a confirmed mapping | Accepted 2026-12-25 |
+| S1.2 | Mapping records, preview, confirmation, API, `pk-retail` | Accepted 2026-12-25 |
+| S1.3 | Screens, order sheet, migrations, worker rebuild, live run | Accepted 2026-12-26 |
+| S1.4 | Title rows above the header, separate date and time columns | Only if a real shop file needs it |
+| S1.5 | The declared return convention in validation (`rules-v1.2`) | Next: a short design for the owner first |
+
+Open decisions: removing customer ID values from the preview API, and making the layout an explicit choice once a shop has layouts.

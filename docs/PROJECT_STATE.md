@@ -2774,3 +2774,49 @@ The full suite ran from 17:14 to 18:07; the Windows power log shows the laptop f
 ### Git
 
 On the owner's instruction, S1.2 is committed locally on `feat/etl-import-mapping` in one code commit and one documentation commit, after the two S1.1 commits. Nothing is pushed. The push and the single PR follow after the later stages, each with the owner's approval.
+
+## 2026-12-26 — Standard Sales Format step S1.3 accepted
+
+M Arslan Ahmad formally accepted step S1.3 on 2026-12-26 ("Accept S1.3"): the import mapping screens, the order sheet and the live run. **IMPLEMENTED · TESTED · LOCALLY VERIFIED · POSTGRES VERIFIED · DOCKER VERIFIED** on Windows. Linux CI is NOT VERIFIED. Details are in [`import-mapping-contract.md`](import-mapping-contract.md) §11.
+
+### What was accepted
+
+- Seller screens to choose or add a shop layout at upload, match columns, preview and confirm; a Manager screen that shows the confirmed mapping and starts with its digest.
+- The DataXAi order sheet in CSV and Excel, holding only a heading row that the suggestions match completely.
+- The merge of `main` into `feat/etl-import-mapping` (`6d9071a`), which brings in the validation API (PRs #33 and #34).
+
+### Rollout on the owner's computer
+
+| Step | Result |
+| --- | --- |
+| Backup, 2026-12-25 | `D:\DataXAi-Archive\db-backups\before-import-mapping-20261225.dump`, 28,503,095 bytes, readable by `pg_restore --list` (307 entries); SHA-256 in `SHA256SUMS.txt`. A test restore is NOT VERIFIED. |
+| Worker image, 2026-12-25 | Rebuilt as `53e56ccec43c` from the working tree; its 301 Python files match it, libraries unchanged, no `.env`. The previous image is kept as `dataxai-worker:before-import-mapping`. |
+| Migrations, 2026-12-26 | The owner applied `submissions 0002` and `validation 0003` from the Docker worker and restarted it. The worker registers `submissions.process_job`, `validation.process_request` and `validation.sweep`. |
+| Live run, 2026-12-26 | An invented 10-row shop CSV with its own column names sealed 10 received, 10 staged, 9 SAFE, 1 UNRESOLVED. |
+
+### Evidence
+
+| Check | Who | Result |
+| --- | --- | --- |
+| Full suite, 2026-12-26 | Owner | 2,968 tests: 2,925 passed, 43 skipped, 0 failed, 0 errors (59 min 25 s) |
+| Skip checker (Windows list) | Claude, on the owner's report | PASS, all 43 skips allowed |
+| Browser suite, after the last fix | Owner | 88 passed |
+| Focused run after the merge, 2026-12-25 | Claude | 562 passed with PostgreSQL required |
+
+### Defect found in the live run
+
+The preview page went blank on the first UNRESOLVED row, because the backend sends no interpreted values for such a row and the screen read them anyway. The test fixtures had used invented values, so the browser tests missed it. Fixed on 2026-12-26; the fixtures now follow the backend.
+
+### Review
+
+Self-review only. No independent review of S1.3.
+
+### Limits
+
+- The preview API sends customer ID values to the browser; the screen hides them. A backend fix awaits the owner's decision.
+- The template is the default layout at upload; a second upload of a layout is filled from the suggestions, not the earlier mapping.
+- A live validation run on the owner's database is NOT VERIFIED.
+
+### Git
+
+Local commits on `feat/etl-import-mapping`, not pushed. Push and the single pull request wait for the owner's approval after the remaining stages.

@@ -500,3 +500,12 @@ The owner formally accepted S1.2 on 2026-12-25: mapping records, worker header i
 - A `MappingVersion` is never changed. Only `pk-retail` takes a mapping; `pk-presentation` stays canonical. Add registry entries only after the existing ones.
 - Lock only the submission row (`select_for_update(of=("self",))`) when the query joins a nullable relation; PostgreSQL refuses the join lock.
 - Before going live (S1.3): back up the database, apply `submissions 0002` from the Docker worker, and rebuild the worker image, each as its own owner-approved step.
+
+## 2026-12-26 — Standard Sales Format step S1.3 accepted
+
+The owner formally accepted S1.3 on 2026-12-26: screens, the order sheet and a live run. The migrations `submissions 0002` and `validation 0003` are applied on the owner's database and the worker runs image `53e56ccec43c`; keep `dataxai-worker:before-import-mapping` until the owner approves its removal. See the [dated record](docs/PROJECT_STATE.md#2026-12-26--standard-sales-format-step-s13-accepted).
+
+- Browser test fixtures must follow the backend's real response shapes, including `null` values; read the serializer or a real response before writing one.
+- Never show customer ID values on screen. Keep the order sheet a heading row only, with no formatted cells below it.
+- From 2026-12-25 the owner runs tests and rollout steps manually; give short PowerShell steps.
+- S1.4 waits for a real shop file that needs it. S1.5 starts with a short design for the owner.
