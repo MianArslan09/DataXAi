@@ -51,6 +51,8 @@ The contract identifier `api-10a-v1` is kept for compatibility. Development fold
 
 Deferred: E4 retry, cancel, file download, PostgreSQL-source submissions, column mapping, validation results, account management.
 
+Column mapping was added on 2026-12-25 by step S1.2; see [Import mapping endpoints](#import-mapping-endpoints--s12-2026-12-25).
+
 ## 2. Permissions (owner decision R-B)
 
 Roles: Seller = `business_analyst`, Manager = `data_engineer`, Admin = `admin`.
@@ -321,3 +323,39 @@ Envelope `{"error": {"code", "message"}}` from the existing handler; `submission
 - **E3.** Before displaying the four final counts, [the client](../frontend/src/services/submissions.ts) checks for a successful execution with a receipt, a seal timestamp and digest, and matching submission, execution and ingestion IDs. The receipt reference is the full digest. Shortening it on screen leaves the copied value intact.
 
 See the [15 December checkpoint](PROJECT_STATE.md#2026-12-15--sales-import-interface-and-single-business-scope) for the evidence and pending live checks.
+
+## Import mapping endpoints — S1.2, 2026-12-25
+
+Step S1.2 of the Standard Sales Format ([`import-mapping-contract.md`](import-mapping-contract.md) §10). Status: IMPLEMENTED, TESTED, LOCALLY VERIFIED and POSTGRES VERIFIED on Windows on 2026-12-25; FORMALLY OWNER ACCEPTED on 2026-12-25, including these additions to `api-10a-v1`; not live in the Docker worker. See the [project-state record](PROJECT_STATE.md#2026-12-25--standard-sales-format-step-s12-accepted). Everything above stays valid. These additions are backward compatible: a submission without an import source behaves exactly as before.
+
+**ETL services.** The worker now also uses a fourth group of public, read-only ETL services: `inspect_file`, `preview_file` and `count_prefix_c_orders` in `etl.import_preview`. They write nothing to the database.
+
+| ID | Method | URL | Who | Purpose |
+| --- | --- | --- | --- | --- |
+| M1 | GET | `/api/import-sources/` and `/api/import-sources/{source_id}/` | Seller, Manager, Admin | List or read import sources, each with its latest confirmed version |
+| M2 | POST | `/api/import-sources/` | Seller | Create one: `{"name", "source_kind", "profile"}`; profile defaults to `pk-retail` |
+| S1 | POST | `/api/submissions/` | Seller | New optional form field `import_source`. The file type must match the source; the profile comes from the source. Queues the inspection job |
+| M3 | GET | `/api/submissions/{id}/inspection/` | Readers | The header, suggestions and matches read by the worker |
+| M4 | POST | `/api/submissions/{id}/preview/` | Seller (own) | Ask for a preview: `{"columns": [{"column", "field"}], "not_supplied", "product_code_from_name", "sheet_names"}`. Answers 202 |
+| M5 | GET | `/api/submissions/{id}/preview/` | Readers | The latest preview job and its result |
+| M6 | POST, GET | `/api/submissions/{id}/mapping/` | POST Seller (own); GET readers | Confirm the latest preview, or read the confirmed mapping |
+| E1 | POST | `/api/submissions/{id}/execution/` | Manager | For a sourced submission the body must carry `{"mapping_digest"}` equal to the confirmed mapping. Starting removes the preview's sample rows |
+
+**New response fields.** S2 and S3 add `import_source`, `mapping_state` (`NOT_NEEDED`, `NEEDS_MAPPING` or `CONFIRMED`), `mapping` (id, version, digest, confirmed time) and `selected_sheets`. Jobs carry `kind`, `state`, times, `failure` (the §7.5 shape) and `result`.
+
+**New error codes.** 400: `invalid_import_source`, `unknown_import_source`, `import_source_kind_mismatch`, `invalid_mapping_request`, `invalid_sheet_selection`, `mapping_<reason>` (the reasons in `import-mapping-contract.md` §3.1), `customer_id_looks_like_phone`, `invalid_confirmation`, `heading_row_unsupported`, `unit_price_not_confirmed`, `invalid_return_convention`, `profile_facts_mismatch`, `order_id_prefix_c`, `mapping_not_expected`. 409: `import_source_exists`, `inspection_not_ready`, `inspection_failed`, `preview_not_ready`, `preview_outdated`, `preview_unreadable`, `mapping_digest_mismatch`, `mapping_not_confirmed`, `processing_started`. The message of `unsupported_profile` is now "The profile is not supported."
+
+**New failure codes (§7.5).** CONTENT, not retryable: `mapping_mismatch` (the file does not match its confirmed mapping) and `order_id_prefix_c` (order numbers start with `C` but the shop did not declare that convention).
+
+**Worker.** Jobs run under both Celery (`submissions.process_job`, sent after commit) and polling (`run_submission_worker` runs the oldest queued job before the oldest execution). The sweep fails a job running longer than `SUBMISSIONS_JOB_TIMEOUT_SECONDS` (default 600) with `worker_lost`, and sends queued jobs again like executions.
+
+**Rollout, not done yet.** Apply `submissions 0002` from the Docker worker after a backup, and rebuild the worker image so that it registers `submissions.process_job`. Both are separate owner-approved steps in S1.3.
+
+**Rollout done, 2026-12-25 and 2026-12-26 (S1.3).** The database was backed up first. The worker image was rebuilt and the migrations `submissions 0002` and `validation 0003` were applied from the Docker worker. The worker registers `submissions.process_job`, `validation.process_request` and `validation.sweep`. A mapped file was processed live; see [`import-mapping-contract.md`](import-mapping-contract.md) §11.3.
+
+**Additions of step S1.6, 2026-12-27** ([`import-mapping-contract.md`](import-mapping-contract.md) §12; owner accepted on 2026-12-29, not live).
+
+- M2 now requires `sales_channel`: `POS`, `WHATSAPP`, `INSTAGRAM` or `OTHER`. A missing or unknown value gives `invalid_import_source`.
+- `sales_channel` is returned with every import source (M1, M2), in `import_source` (S2, S3) and in the confirmed mapping's `source` (M6). It is `null` for a source created before this step.
+- M5 no longer returns `customer_id` in a preview row's `values`.
+- Rollout: apply `submissions 0003` before running this code on a real database.

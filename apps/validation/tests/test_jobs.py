@@ -75,7 +75,7 @@ def test_a_run_held_by_another_worker_puts_the_request_back(manager):
 def test_a_failed_engine_run_is_linked_and_named(manager, monkeypatch):
     request = queued(manager, synthetic(monkeypatch))
 
-    def fail(*args):
+    def fail(*args, **kwargs):
         raise ValueError("private-probe")
 
     monkeypatch.setattr("validation.row_stage.read_batch", fail)
@@ -95,7 +95,7 @@ def test_a_failed_engine_run_is_linked_and_named(manager, monkeypatch):
 def test_unexpected_errors_store_only_a_fixed_code(manager, monkeypatch, error, code):
     request = queued(manager)
 
-    def fail(*args):
+    def fail(*args, **kwargs):
         raise error
 
     monkeypatch.setattr(jobs.service, "validate_ingestion", fail)
@@ -128,7 +128,7 @@ def test_every_engine_code_has_a_message_or_is_unreachable():
 def test_a_lost_worker_fails_its_request_and_cannot_write_later(manager, settings, monkeypatch):
     request = queued(manager)
 
-    def die(ingestion_id):
+    def die(ingestion_id, **kwargs):
         late = timezone.now() + timedelta(seconds=settings.SUBMISSIONS_STALE_AFTER_SECONDS + 5)
         jobs.sweep(late)
         return {"status": "COMPLETE", "run_id": None}

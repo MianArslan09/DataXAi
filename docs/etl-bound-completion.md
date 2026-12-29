@@ -117,3 +117,18 @@ The owner verified the 22-batch UCI interruption after traversal, explicit recov
 Volume 4.8 qualified publication and parser access on a disposable native Linux ext4 volume under separate unprivileged accounts. The accepted Gate 1 evidence includes real file and directory synchronization, immutable reuse and descriptor release. Production deployment identities, privileged interference and power-loss durability remain outside that result. [Gate 1 environment and evidence](etl-environment-qualification.md#gate-1-architecture-and-environment)
 
 Both qualified Gate 2 profiles exercised exact recipe binding, including the Python patch version, pandas and NumPy, plus openpyxl for XLSX. Changing any tested version field rejected completion and sealed acknowledgment before opening a snapshot or issuing processing DML. Restoring the original recipe allowed an OPEN ingestion to complete with its committed prefix intact and a sealed ingestion to acknowledge its original receipt. The owner-verified UCI and recovery checkpoint above remains historical evidence. On November 30, 2026, the owner formally accepted Gate 2 and closed Volume 4.8 within these documented limits. [Runtime compatibility and evidence](etl-environment-qualification.md#gate-2-runtime-compatibility-matrix)
+
+## 2026-12-25 — Files read through a column mapping (S1.1)
+
+`CsvScope` and `ExcelScope` have a last, optional field, `mapping`, that defaults to None. The scopes described at the top of this page are unchanged when it is None.
+
+- **Unmapped files** keep the `file-parser-v1` recipe byte for byte. Values recorded at `main` `a7413cc` before the change still match: the recipe text, the fingerprints of 11 staged fixture batches and their row keys.
+- **Mapped files** use `file-parser-v2`. The recipe adds the full mapping, its digest and its version. For CSV it also records that cells are read as text (`dtype` `str`, `keep_default_na` false, `na_values` `[""]`). The whole recipe must fit the 16,384-character database limit, or binding is refused.
+- The binding digest covers the recipe, so the mapping is locked with the binding. `_verify_binding` rebuilds the mapping from the stored recipe and checks its digest. Completion, recovery and sealed acknowledgment therefore use the mapping that was bound, even if a newer version exists.
+- Both openers refuse a CSV file or selected worksheet whose header differs from the confirmed one in names or order. Snapshot custody, ordered lineage, SER-v1, the receipt and the COMPLETE rules are unchanged.
+
+The contract is in [import-mapping-contract.md](import-mapping-contract.md), and the evidence and limits are in the [project-state record](PROJECT_STATE.md#2026-12-25--standard-sales-format-step-s11-accepted).
+
+## 2026-12-25 — The upload worker passes the confirmed mapping (S1.2)
+
+For a submission with an import source, the worker builds the scope with the mapping version the Manager approved and, for Excel, the chosen worksheets. Before the first binding of such a file it counts order numbers starting with `C` in the whole file and stops with `order_id_prefix_c` if the shop did not declare that convention. A `ColumnMappingError` is reported as `mapping_mismatch`. Files without an import source get exactly the Volume 10a scopes. Binding, completion, recovery and sealing are unchanged. See the [project-state record](PROJECT_STATE.md#2026-12-25--standard-sales-format-step-s12-accepted).

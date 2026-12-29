@@ -478,3 +478,57 @@ The owner formally accepted the validation API and live screens (contract [`vali
 - Apply migration `validation.0003` before running this code on a real database, and rebuild the worker image as its own approved step.
 
 Volume 6 remains closed until the owner authorizes it.
+
+## 2026-12-25 — Standard Sales Format step S1.1 accepted
+
+On 2026-12-24 the owner approved Stage 1 of the DataXAi Standard Sales Format (steps S1.1 to S1.5) and its decisions. On 2026-12-25 the owner formally accepted S1.1: the ETL reads CSV and XLSX files through a confirmed column mapping. It is **IMPLEMENTED · TESTED · LOCALLY VERIFIED · POSTGRES VERIFIED** on Windows; Linux CI is NOT VERIFIED. See the [dated record](docs/PROJECT_STATE.md#2026-12-25--standard-sales-format-step-s11-accepted) and the [contract](docs/import-mapping-contract.md). The work is uncommitted on `feat/etl-import-mapping`, and Git integration is pending.
+
+- Keep unmapped files on `file-parser-v1` byte for byte. Mapped files use `file-parser-v2`, which stores the mapping, its version and its digest. A retry or recovery reads the mapping from its stored recipe.
+- A confirmed mapping is never edited; a change creates a new version. The header must match exactly, including order.
+- Mapping only renames, selects and rearranges columns. Unmapped columns are not staged, and no value is computed or changed.
+- Logs, errors and the mapping's printed form may name Standard Format fields and give counts or positions. They never contain cell values or the shop's column names.
+- Do not change `CANONICAL_COLUMNS`, SER-v1, `AliasMapper`, `row-key-v1`, `interpretation-v2` or contract C8. `rules-v1.1` stays.
+- Step S1.2 (mapping records, preview, API and the `pk-retail` profile) starts only on the owner's "accepted, continue", on its own new branch after the owner approves it. Later steps keep their own gates.
+
+## 2026-12-25 — Standard Sales Format step S1.2 accepted
+
+The owner formally accepted S1.2 on 2026-12-25: mapping records, worker header inspection and preview, the API and the `pk-retail` profile. It is **IMPLEMENTED · TESTED · LOCALLY VERIFIED · POSTGRES VERIFIED** on Windows; Linux CI and the Docker worker are NOT VERIFIED, and it is not live. See the [dated record](docs/PROJECT_STATE.md#2026-12-25--standard-sales-format-step-s12-accepted). S1.1 and S1.2 are committed locally on `feat/etl-import-mapping`; the owner chose one branch with a commit per stage and one PR at the end, which supersedes the S1.1 note about a new branch for S1.2.
+
+- Keep the R-B rule for mapping: only the Seller creates import sources, previews and confirms; the Manager approves by starting with the mapping digest; the Admin reads.
+- The web process never opens an uploaded file. Inspection and preview run only as worker jobs, through the read-only `etl.import_preview` service.
+- A preview keeps at most 20 rows of mapped columns, removed when processing starts. Never store unmapped columns.
+- A `MappingVersion` is never changed. Only `pk-retail` takes a mapping; `pk-presentation` stays canonical. Add registry entries only after the existing ones.
+- Lock only the submission row (`select_for_update(of=("self",))`) when the query joins a nullable relation; PostgreSQL refuses the join lock.
+- Before going live (S1.3): back up the database, apply `submissions 0002` from the Docker worker, and rebuild the worker image, each as its own owner-approved step.
+
+## 2026-12-26 — Standard Sales Format step S1.3 accepted
+
+The owner formally accepted S1.3 on 2026-12-26: screens, the order sheet and a live run. The migrations `submissions 0002` and `validation 0003` are applied on the owner's database and the worker runs image `53e56ccec43c`; keep `dataxai-worker:before-import-mapping` until the owner approves its removal. See the [dated record](docs/PROJECT_STATE.md#2026-12-26--standard-sales-format-step-s13-accepted).
+
+- Browser test fixtures must follow the backend's real response shapes, including `null` values; read the serializer or a real response before writing one.
+- Never show customer ID values on screen. Keep the order sheet a heading row only, with no formatted cells below it.
+- From 2026-12-25 the owner runs tests and rollout steps manually; give short PowerShell steps.
+- S1.4 waits for a real shop file that needs it. S1.5 starts with a short design for the owner.
+
+## 2026-12-26 — Standard Sales Format step S1.5 accepted
+
+The owner formally accepted S1.5 on 2026-12-26: validation follows the shop's declared return convention under `rules-v1.2`, and `rules-v1.1` is retired. It is IMPLEMENTED and TESTED by Claude's quick checks only. PostgreSQL, the full suite and Linux CI are NOT VERIFIED; the owner relies on CI for the pull request. See the [dated record](docs/PROJECT_STATE.md#2026-12-26--standard-sales-format-step-s15-accepted).
+
+- R06 is the only rule that reads the convention. Never treat a negative quantity as a fault for a `NEGATIVE_QUANTITY` shop, and never hold a row for R06.
+- A mapped import's validation must pin its declared convention; template files keep `INVOICE_PREFIX_C`. A new word list or convention is a new rules version.
+- S1.4 waits for a real shop file. Next is the single pull request for S1.1 to S1.5, then a worker rebuild, each with the owner's approval.
+
+## 2026-12-29 — Standard Sales Format step S1.6 accepted
+
+The owner formally accepted S1.6 on 2026-12-29: the sales channel, no customer IDs in previews and an explicit layout choice. It is IMPLEMENTED and TESTED by Claude's quick checks only. PostgreSQL, the full suite and Linux CI are NOT VERIFIED, and it is not live. See the [dated record](docs/PROJECT_STATE.md#2026-12-29--standard-sales-format-step-s16-accepted).
+
+- The Seller declares the sales channel for each import source. Never guess it, and show a missing one as "Not stated".
+- Never store or send `customer_id` values in a preview.
+- Apply `submissions 0003` before running this code on a real database.
+- Files made from UCI rows are "simulated layouts". Never call them real shop data, and never use them for forecasting.
+- Do not add import features (section 12.5 of the contract) until a real shop file needs them. Volume 6 must repair or hold a returned status with a positive quantity.
+- Next is one pull request for S1.1 to S1.6, then the rollout. Volume 6 stays closed until the owner authorizes it.
+
+## 2026-12-29 — Format branch pushed and one code folder
+
+`feat/etl-import-mapping` (S1.1 to S1.6) is on GitHub; its pull request, CI, merge and rollout are pending. `D:\dataxai` is the only checkout, and `D:\dataxai-validation` no longer exists. Never move or delete `D:\dataxai-runtime`: it holds the uploaded sales files that the website and the worker read. See the [dated record](docs/PROJECT_STATE.md#2026-12-29--format-branch-pushed-and-one-code-folder).

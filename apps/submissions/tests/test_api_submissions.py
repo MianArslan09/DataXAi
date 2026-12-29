@@ -102,6 +102,11 @@ def test_a_seller_uploads_a_csv(root, seller):
         "created_at": body["created_at"],
         "processing_state": "NOT_REQUESTED",
         "execution": None,
+        # Import mapping S1.2 adds these; a canonical upload needs no mapping.
+        "import_source": None,
+        "mapping_state": "NOT_NEEDED",
+        "mapping": None,
+        "selected_sheets": None,
     }
     assert UTC_Z.match(body["created_at"])
     assert submission.storage_path == f"{submission.pk}/pk_presentation_retail.csv"

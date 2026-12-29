@@ -404,3 +404,75 @@ The next work still needs an owner decision: the Admin account-management API, t
 ## 2026-12-25 — Validation API and screens integrated
 
 The Manager can run the Volume 5 validation engine from the website and read its results. The owner accepted this work on 2026-12-25, and it merged through [PR #33](https://github.com/MianArslan09/DataXAi/pull/33). The rollout to the owner's computer is pending. See the [project-state record](PROJECT_STATE.md#2026-12-25--validation-api-and-screens-accepted). Volume 6 still needs separate authorization.
+
+## 2026-12-25 — Column mapping approved and step S1.1 accepted
+
+On 2026-12-24 the owner approved the column-mapping work as Stage 1 of the DataXAi Standard Sales Format, in steps S1.1 to S1.5. The 3 December proposal above keeps its original text. Where the approved decisions differ from its recommendations, the decisions apply:
+
+- Mapping records will live in `apps/submissions`, not `apps/etl`. The ETL receives a plain mapping object and needs no migration.
+- Customer ID may be declared "not supplied". So may the product code or the product name, as long as the other one is mapped. The product name may also be used as the code. Country is always "not supplied" for mapped files.
+- Unmapped columns are not staged. The original snapshot stays the bound source.
+- A line total without a unit price stops the import. No price is computed.
+
+Rename while reading, and the `file-parser-v2` recipe for mapped files only, were adopted as recommended.
+
+| Step | Content | Status |
+| --- | --- | --- |
+| S1.1 | The ETL reads CSV and XLSX files through a confirmed mapping | FORMALLY OWNER ACCEPTED on 2026-12-25; Git integration pending |
+| S1.2 | Mapping records, inspection and preview, the API and the `pk-retail` profile | Needs the owner's go-ahead |
+| S1.3 | Screens, the order-sheet template and a live run | Later |
+| S1.4 | Title rows and separate date and time columns | Only if needed |
+| S1.5 | `rules-v1.2` for a shop's return convention | A short design first |
+
+At the ETL level, S1.1 covers AC-1, AC-5 and the reading part of AC-4. For AC-2, three different layouts stage the same rows, row keys and totals. A mapped CSV is read as text, by decision, so its staged values can differ from the same data in a canonical CSV. AC-3, AC-6, AC-7 and the review step of AC-4 belong to S1.2. See the [project-state record](PROJECT_STATE.md#2026-12-25--standard-sales-format-step-s11-accepted) and the [contract](import-mapping-contract.md).
+
+## 2026-12-25 — Step S1.2 accepted
+
+The owner accepted S1.2 on 2026-12-25: mapping records, header inspection and preview by the worker, the API and the `pk-retail` profile. See the [project-state record](PROJECT_STATE.md#2026-12-25--standard-sales-format-step-s12-accepted).
+
+| Step | Status |
+| --- | --- |
+| S1.1 | FORMALLY OWNER ACCEPTED; committed locally |
+| S1.2 | FORMALLY OWNER ACCEPTED on 2026-12-25; committed locally; not live |
+| S1.3 | Next: screens, order-sheet template, migration and worker rebuild, live run |
+| S1.4 | Only if needed |
+| S1.5 | A short design first |
+
+Against the acceptance criteria above:
+
+- **AC-3.** The preview request refuses missing required fields, repeated fields, a reused column and unusable or repeated headings before anything is read. `Amount`, `Total`, `Value` and `Cost` are never suggested as the unit price, and confirmation needs an explicit "selling price per unit". A mapped file stages only its mapped columns, so a clash with an existing canonical-name column cannot reach staging.
+- **AC-4.** Every file for an import source stops for the Seller's confirmation; the inspection shows whether its header equals the latest confirmed version. A change in columns or facts creates a new version.
+- **AC-6.** Each import source keeps its own versions. The inspection lists other sources with exactly the same header; it never switches source.
+- **AC-7.** The source is always the one the Seller selected at upload. No dedicated test pairs two sources with identical headers and different meanings; that is covered by design, not by a test. A line total without a unit price cannot be confirmed.
+
+## 2026-12-26 — Step S1.3 accepted
+
+| Step | Content | Status |
+| --- | --- | --- |
+| S1.1 | Reading files through a confirmed mapping | Accepted 2026-12-25 |
+| S1.2 | Mapping records, preview, confirmation, API, `pk-retail` | Accepted 2026-12-25 |
+| S1.3 | Screens, order sheet, migrations, worker rebuild, live run | Accepted 2026-12-26 |
+| S1.4 | Title rows above the header, separate date and time columns | Only if a real shop file needs it |
+| S1.5 | The declared return convention in validation (`rules-v1.2`) | Next: a short design for the owner first |
+
+Open decisions: removing customer ID values from the preview API, and making the layout an explicit choice once a shop has layouts.
+
+## 2026-12-26 — Step S1.5 accepted
+
+| Step | Status |
+| --- | --- |
+| S1.1 to S1.3 | Accepted, committed locally |
+| S1.4 | Deferred until a real shop file needs it |
+| S1.5 | Accepted 2026-12-26 on quick checks; PostgreSQL and the full suite are left to CI |
+
+Next: push `feat/etl-import-mapping`, open one pull request for S1.1 to S1.5, and after the merge rebuild the worker. Each step needs the owner's approval.
+
+## 2026-12-29 — Step S1.6 accepted
+
+| Step | Status |
+| --- | --- |
+| S1.1, S1.2, S1.3, S1.5 | Accepted, committed locally |
+| S1.4 | Deferred until a real shop file needs it |
+| S1.6 | Accepted 2026-12-29 on quick checks: sales channel, no customer IDs in previews, explicit layout choice |
+
+This closes the two open decisions noted on 2026-12-26. Next: push `feat/etl-import-mapping`, open one pull request for S1.1 to S1.6, merge, rebuild the worker, apply `submissions 0003` and import the three UCI layout files live. No more import features before Volume 6. Each step, and Volume 6 itself, needs the owner's approval.

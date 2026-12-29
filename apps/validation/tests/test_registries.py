@@ -82,6 +82,8 @@ def test_each_list_belongs_to_one_profile_with_valid_permissions():
     assert registries.SOURCE_PROFILES[("uci-online-retail-ii", 2)].permitted_lists == (1, 2)
     assert registries.SOURCE_PROFILES[("uci-online-retail-ii", 2)].default_list == 2
     assert registries.SOURCE_PROFILES[("pk-presentation", 1)].permitted_lists == (1,)
+    assert registries.SOURCE_PROFILES[("pk-retail", 1)].permitted_lists == (1,)
+    assert registries.NON_PRODUCT_LISTS[("pk-retail", 1)].codes == {"DELIVERY", "COD-FEE"}
 
 
 # Pinned digests. A failure here means an existing registry entry changed meaning.
@@ -91,6 +93,11 @@ PINNED = {
         "rules",
         "rules-v1.1",
     ): "b72f5cd16a766672f34af9be886b6dc426147ce6208d281c3a0a9905eaf1156e",
+    # Import mapping S1.5 (added 2026-12-26).
+    (
+        "rules",
+        "rules-v1.2",
+    ): "cc35bb68bbc92852cd7571e30457127c01ccb74d3eff981af83a1e8146cc7b82",
     (
         "thresholds",
         "thresholds-v1",
@@ -115,6 +122,15 @@ PINNED = {
         "non_product_list",
         ("pk-presentation", 1),
     ): "7d879b16563f1e34e0fad8c7babce639b12e3630cc251a1445e0c126921c4728",
+    # Import mapping S1.2 (added 2026-12-25).
+    (
+        "source_profile",
+        ("pk-retail", 1),
+    ): "f7973e915684137590844312c7fd9f9b0df3d1042ad5821b0f95e938d1596321",
+    (
+        "non_product_list",
+        ("pk-retail", 1),
+    ): "a11cb18fbc069909053b493e8d6502d559018c2fea81dfa483a6590508dae60d",
 }
 
 
@@ -124,8 +140,8 @@ def test_registry_digests_are_pinned(kind, key):
 
 
 def test_c1_changes_only_the_stock_code_input_and_keeps_history():
-    assert registries.DEFAULT_RULES_VERSION == "rules-v1.1"
-    assert registries.ACTIVE_RULES == {"rules-v1.1"}
+    # rules-v1.1 is retired by S1.5 (test_return_conventions) but keeps its meaning.
+    assert "rules-v1.1" in registries.RULES
     previous = registries._plain(registries.RULES["rules-v1"].definitions)
     x01 = next(item for item in previous["classifications"] if item["id"] == "X01")
     assert x01["inputs"] == ["raw:stock_code", "non_product_list"]

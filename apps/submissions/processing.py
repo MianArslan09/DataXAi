@@ -1,8 +1,12 @@
 """Fixed processing inputs and failure codes (api-10a-v1 §7.1 and §7.5).
 
-The profile and version are exactly those of the owner-verified Gate 4 demo
-ingestion (scripts/run_presentation_ingestion.py); a test pins the profile to it.
+The pk-presentation profile and the version are exactly those of the owner-verified
+Gate 4 demo ingestion (scripts/run_presentation_ingestion.py); a test pins the
+profile to it. pk-retail (import mapping S1.2) is the profile for a shop's own
+files read through a confirmed column mapping.
 """
+
+from dataclasses import dataclass
 
 from etl.transforms.date_contract import SourceDateProfile
 
@@ -20,7 +24,29 @@ PROFILES = {
             "stated design assumption, not an observation."
         ),
     ),
+    "pk-retail": SourceDateProfile(
+        name="pk-retail",
+        date_order="DMY",
+        timezone="Asia/Karachi",
+        provenance=(
+            "Pakistani retail shop files read through a confirmed column mapping "
+            "(docs/import-mapping-contract.md). Times are Pakistan Standard Time (UTC+05:00, "
+            "no daylight saving), slash dates are day/month/year and amounts are in PKR. The "
+            "shop confirms these facts when it confirms its mapping."
+        ),
+    ),
 }
+
+
+@dataclass(frozen=True)
+class MappedProfile:
+    """Facts a shop confirms with its mapping. Only these profiles take a mapping."""
+
+    currency: str
+
+
+MAPPED_PROFILES = {"pk-retail": MappedProfile(currency="PKR")}
+DEFAULT_MAPPED_PROFILE = "pk-retail"
 
 CONTENT = "CONTENT"
 CONFIGURATION = "CONFIGURATION"
@@ -49,6 +75,16 @@ FAILURES = {
         CONTENT,
         False,
         "A value in the file could not be converted to its expected type.",
+    ),
+    "mapping_mismatch": (
+        CONTENT,
+        False,
+        "The file's columns do not match its confirmed column mapping.",
+    ),
+    "order_id_prefix_c": (
+        CONTENT,
+        False,
+        "Some order numbers start with C, but the shop did not declare C as its return mark.",
     ),
     "etl_not_activated": (
         CONFIGURATION,

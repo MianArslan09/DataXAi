@@ -1,5 +1,8 @@
 """Small disposable examples using the public ETL interpreter."""
 
+import pandas as pd
+
+from etl.sources.contract import SourceBatch
 from etl.tests.test_row_conversion_postgres import source
 from etl.tests.test_validation_handoff import CLEAN, PK
 from etl.transforms import TARGET_COLUMNS, AliasMapper, DateNormalizer
@@ -20,8 +23,13 @@ def sale(**values):
     return row
 
 
-def aligned(rows, profile=PK):
+def aligned(rows, profile=PK, statuses=None):
     batch = source(rows)
+    if statuses is not None:
+        # A mapped file stages its optional columns after the eight canonical ones.
+        frame = batch.data.copy()
+        frame["order_status"] = pd.Series(statuses, dtype=object)
+        batch = SourceBatch(frame, batch.source_name, batch.batch_number, batch.extracted_at)
     replay = DateNormalizer(profile, row_conversion=True).apply(AliasMapper().transform(batch))
     dates = {issue.row.position: issue.code.value for issue in replay.issues}
     records = []
@@ -42,13 +50,13 @@ def aligned(rows, profile=PK):
     return reconcile(batch, records, profile=profile, version="interpretation-v2")
 
 
-def assess(*rows, profile=PK, products=PRODUCTS):
-    batch = aligned(rows, profile)
+def assess(*rows, profile=PK, products=PRODUCTS, convention="INVOICE_PREFIX_C", statuses=None):
+    batch = aligned(rows, profile, statuses)
     totals = Totals()
     totals.counts.update(batches=1, safe=batch.safe_count, unresolved=len(rows) - batch.safe_count)
     result = []
     for pos in range(len(rows)):
-        item = evaluate(Sale.at(batch, pos), DEFINITIONS, products)
+        item = evaluate(Sale.at(batch, pos), DEFINITIONS, products, convention)
         totals.add(item, buckets(item, RULES["uses"]), None)
         result.append(item)
     return result, totals.summary()

@@ -33,6 +33,10 @@ const submission: SubmissionResponse = {
   created_at: created,
   processing_state: 'NOT_REQUESTED',
   execution: null,
+  import_source: null,
+  mapping_state: 'NOT_NEEDED',
+  mapping: null,
+  selected_sheets: null,
 }
 const running: ExecutionResponse = {
   id: executionId,
@@ -189,6 +193,7 @@ test('upload retries the uncertain action with its key; a new upload gets a fres
     buffer: Buffer.from('fixture data'),
   }
   await page.getByLabel('Sales file').setInputFiles(file)
+  await page.getByLabel('File layout').selectOption('TEMPLATE')
   await page.getByRole('button', { name: 'Upload file' }).click()
   await expect(page.getByRole('alert')).toContainText('connection')
   await page.getByRole('button', { name: 'Retry upload' }).click()
@@ -630,6 +635,7 @@ test('the file picker and drag area accept a single workbook and reject a multi-
   await files.evaluate((transfer) => transfer.items.remove(1))
   await drop.dispatchEvent('drop', { dataTransfer: files })
   await expect(page.getByText('new sales.xlsx', { exact: true })).toBeVisible()
+  await page.getByLabel('File layout').selectOption('TEMPLATE')
   await expect(page.getByRole('button', { name: 'Upload file' })).toBeEnabled()
   await page.getByRole('button', { name: 'Clear selection' }).click()
   await expect(page.getByRole('button', { name: 'Upload file' })).toBeDisabled()

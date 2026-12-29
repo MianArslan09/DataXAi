@@ -137,7 +137,7 @@ def test_t6_complete_reuse_no_writes_or_gx_and_private_json(
     pk = sealed_csv(tmp_path, supported)
     report = service.validate_ingestion(pk)
     done = runs.completed_run(report["run_id"])
-    assert report["pinned_inputs"]["rules"]["version"] == "rules-v1.1"
+    assert report["pinned_inputs"]["rules"]["version"] == "rules-v1.2"
     assert report["duplicate_samples"]["CONFIRMED"][0]["first"] == {"batch": 0, "position": 0}
     assert "warehouse compatibility not yet checked" in report["policy_heading"]
 
@@ -149,7 +149,7 @@ def test_t6_complete_reuse_no_writes_or_gx_and_private_json(
     out = tmp_path / "report.json"
     stdout = StringIO()
     with CaptureQueriesContext(connection) as queries:
-        assert service.validate_ingestion(pk, rules_version="rules-v1.1") == report
+        assert service.validate_ingestion(pk, rules_version="rules-v1.2") == report
         call_command("validate_ingestion", str(pk), report=str(out), stdout=stdout)
     assert not any(q["sql"].lstrip().upper().startswith(WRITES) for q in queries)
     assert ValidationRun.objects.filter(ingestion_id=pk).count() == 1

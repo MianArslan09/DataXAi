@@ -9,6 +9,10 @@ superset rule of core.permissions.HasRole does NOT apply here.
 - Read submissions, executions and receipts: Seller (own only), Manager and
   Admin (all). Objects outside the reader's scope are reported as not found.
 
+Import mapping (S1.2) follows the same rule: the Seller creates import sources and
+previews and confirms the mapping of their own submissions; the Manager approves by
+starting processing; the Manager and Admin read everything.
+
 core.permissions is left unchanged; every other part of the project keeps the
 Admin superset rule.
 """
@@ -40,6 +44,12 @@ class _ExactRole(BasePermission):
 
 class CanUploadSubmission(_ExactRole):
     """Seller only (R-B)."""
+
+    required_role = SELLER
+
+
+class CanMapSubmission(_ExactRole):
+    """Seller only (R-B): create import sources, preview and confirm mappings."""
 
     required_role = SELLER
 

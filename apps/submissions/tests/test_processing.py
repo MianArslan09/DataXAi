@@ -7,7 +7,15 @@ from submissions.processing import BATCH_SIZE, FAILURES, PROFILES, TRANSFORMATIO
 CONTRACT_TABLE = {
     "CONTENT": (
         False,
-        {"missing_columns", "malformed_source", "ambiguous_columns", "type_conversion_error"},
+        {
+            "missing_columns",
+            "malformed_source",
+            "ambiguous_columns",
+            "type_conversion_error",
+            # Import mapping S1.2: a file that does not match its confirmed mapping.
+            "mapping_mismatch",
+            "order_id_prefix_c",
+        },
     ),
     "CONFIGURATION": (
         False,

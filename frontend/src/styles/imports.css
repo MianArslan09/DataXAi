@@ -683,3 +683,61 @@
     padding-block: 13px;
   }
 }
+
+/* Import mapping (S1.3): layout choice, field matching, preview and confirmation. */
+.imports .layout-choice select,
+.imports .new-source input,
+.imports .new-source select,
+.imports .import-mapping select {
+  max-width: 100%;
+}
+.imports .new-source {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px;
+  gap: 12px;
+}
+.imports .mapping-fields {
+  width: 100%;
+  max-width: 720px;
+}
+.imports .mapping-fields th[scope='row'] {
+  text-align: left;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.imports .mapping-fields th[scope='row'] small {
+  display: block;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.imports .mapping-fields select {
+  width: 100%;
+  min-width: 220px;
+}
+.imports .mapping-preview {
+  overflow-x: auto;
+}
+.imports .mapping-preview td {
+  white-space: nowrap;
+}
+.imports .read-as small {
+  display: block;
+}
+.imports .check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.imports .check input {
+  margin-top: 3px;
+  accent-color: var(--teal);
+}
+@media (max-width: 640px) {
+  .imports .mapping-fields th[scope='row'] {
+    white-space: normal;
+  }
+  .imports .mapping-fields select {
+    min-width: 0;
+  }
+}

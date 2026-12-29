@@ -50,7 +50,7 @@ Requires a local PostgreSQL 16 and Redis 7 instance — see `.env.example` for t
 
 ## Tech Stack
 
-The integrated frontend uses React 19, TypeScript and Vite. Its demo provider drives eight Admin, Manager and Seller views. API mode connects JWT login, identity, refresh and health to Django, and since Volume 10a also sales file uploads, Manager-started processing and sealed import receipts. Frontend CI checks TypeScript and formatting, builds the production bundle, and runs Playwright regression and screenshot-evidence checks. See the [frontend README](https://github.com/MianArslan09/DataXAi/blob/beecd17edff377dfa19d113b772323e428d9fc26/frontend/README.md) and the [business API gap inventory](https://github.com/MianArslan09/DataXAi/blob/beecd17edff377dfa19d113b772323e428d9fc26/frontend/docs/INTEGRATION.md).
+The integrated frontend uses React 19, TypeScript and Vite. Its demo provider drives eight Admin, Manager and Seller views. API mode connects sign-in, sales file uploads, column matching with a preview, Manager-started processing, sealed import receipts and data validation to Django. Frontend CI checks TypeScript and formatting, builds the production bundle, and runs Playwright regression and screenshot-evidence checks. See the [frontend README](https://github.com/MianArslan09/DataXAi/blob/beecd17edff377dfa19d113b772323e428d9fc26/frontend/README.md) and the [business API gap inventory](https://github.com/MianArslan09/DataXAi/blob/beecd17edff377dfa19d113b772323e428d9fc26/frontend/docs/INTEGRATION.md).
 
 Backend stack and planned module dependencies:
 
@@ -64,8 +64,9 @@ Full rationale for every choice — including three updates made after the origi
 dataxai/
 ├── frontend/            # React/TypeScript/Vite application on main (PR #13)
 ├── config/              # Django project package: settings/, celery.py, asgi.py, urls.py
-├── apps/                # One app per module: core, accounts, etl (M1), validation (M2),
-│                         #   detection (M3), healing (M4), forecasting + clv (M5),
+├── apps/                # One app per module: core, accounts, warehouse, etl (M1),
+│                         #   submissions (sales uploads), validation (M2). Not built yet:
+│                         #   healing (M4), detection (M3), forecasting + clv (M5),
 │                         #   nlp (M6), dashboard (M7)
 ├── research/             # Fault injector + C1-C5 evaluation harness - NOT a Django app
 ├── docker/               # Dockerfile (multi-stage) + Nginx config
@@ -77,7 +78,20 @@ dataxai/
 
 ## Status
 
-As of December 12, 2026, Volume 4 (ETL) is closed and integrated through PR #23, and the validation hand-off, row keys and the Volume 5 specification through PR #24. Volume 10a, formally accepted on December 12, 2026, adds sales file uploads, Manager-started processing in a Docker Celery worker and sealed import receipts. The backend is integrated through PR #25 and the live frontend screens through PR #26. The owner's PostgreSQL runs sealed the demo CSV and XLSX at 73,432 rows each, with 72,863 `SAFE` and 569 `UNRESOLVED`. `SAFE` means converted and date-interpreted; the Volume 5 Validation Engine is not built yet. Repairs, quarantine and predictive results shown in the frontend still use demo data. See [project state](docs/PROJECT_STATE.md) for the evidence and [roadmap](docs/PROJECT_ROADMAP.md) for the remaining gates.
+As of December 29, 2026:
+
+| Part | State |
+| --- | --- |
+| Import (Volume 4, Volume 10a) | On `main`. CSV and Excel uploads, processing in a Docker worker and sealed receipts |
+| Validation (Volume 5) and its screens | On `main` |
+| Sign-in and upload security | On `main` |
+| Shop files with their own column names ([Standard Sales Format](docs/import-mapping-contract.md)) | Accepted, on branch `feat/etl-import-mapping`, not merged yet |
+| Auto-healing and quarantine (Volume 6) | Not started. The healing app holds only early groundwork |
+| Forecasting, customer value, anomaly detection, chatbot | Not started. Their screens use demo data |
+
+The shop file format has been tested with invented files and with public UCI sales in three simulated layouts (POS, WhatsApp and Instagram). No real shop file has been tested. There is no direct connection to WhatsApp or Instagram; those orders go into the DataXAi order sheet.
+
+In an import receipt, `SAFE` means a row was read and its date understood. It does not mean the sale is correct; validation checks that separately. See [project state](docs/PROJECT_STATE.md) for the evidence and [roadmap](docs/PROJECT_ROADMAP.md) for the remaining work.
 
 ## License
 

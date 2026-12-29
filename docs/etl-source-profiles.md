@@ -30,6 +30,8 @@ Rules for every entry:
 | Customer identifier | The field, what counts as blank, and whether it is personal data (D6) |
 | Header layout | Whether it matches the eight canonical headers (`CANONICAL_COLUMNS`) |
 
+**Note added 2026-12-25.** Since import mapping step S1.1 (owner accepted on 2026-12-25), a CSV or XLSX file with other headers can be read through a confirmed column mapping ([contract](import-mapping-contract.md)). The mapping belongs to the import, not to a profile, so no profile entry or version changed. The entries below keep their header layouts. A new profile, `pk-retail`, is planned for step S1.2 and will be added as a new entry.
+
 ### 1.2 How a profile reaches the code today
 
 The timezone and date order already have a runtime form: `SourceDateProfile(name, date_order, timezone, provenance)` in `apps/etl/transforms/date_contract.py`. A configured setting requires a nonblank provenance. The other properties (currency, return convention, non-product list, customer identifier) have **no runtime form yet**. Volumes 5–9 enforce them, as the policies document states. This register defines them; Gate 2 adds no production code.
@@ -67,6 +69,7 @@ Apart from the non-product candidates, none of these changes is expected to alte
 | --- | --- | --- | --- |
 | `uci-online-retail-ii` | 2 (`timezone: Europe/London`) | UCI Online Retail II workbook, real data | Owner approved D2-UCI and the non-product lists v1 and v2 on 2026-12-02; v2 is current |
 | `pk-presentation` | 1 | Synthetic Pakistani presentation dataset | Proposed; follows the approved spec (D18, Draft 4) |
+| `pk-retail` | 1 | A Pakistani shop's own files read through a confirmed column mapping (S1.2) | Added 2026-12-25 for step S1.2; owner accepted 2026-12-25 |
 
 ## 3. `uci-online-retail-ii`
 
@@ -292,7 +295,22 @@ The 85 slash dates are 57 injected `DATE_ORDER_CONFLICT` values (US order, inval
 
 **Hour-of-day note:** the synthetic shop takes orders around the clock, so the daylight-saving test does not apply. `Asia/Karachi` has had no daylight saving since 2009, so every 2024–2025 time has the fixed offset UTC+05:00.
 
-## 5. Change log
+## 5. `pk-retail`
+
+Added on 2026-12-25 for import mapping step S1.2 ([`import-mapping-contract.md`](import-mapping-contract.md) §10.6). It describes a Pakistani shop's own sales files, not a fixed dataset. The shop confirms the facts below for each mapping version, and confirmation is refused if they differ.
+
+| Property | Value |
+| --- | --- |
+| `date_order` | `DMY` |
+| `timezone` | `Asia/Karachi` (UTC+05:00, no daylight saving since 2009) |
+| Currency | `PKR`, stored with each confirmed mapping version |
+| Non-product list | Version 1: `DELIVERY`, `COD-FEE` |
+| Takes a column mapping | Yes; the only profile that does |
+| Provenance (exact text in the code) | "Pakistani retail shop files read through a confirmed column mapping (docs/import-mapping-contract.md). Times are Pakistan Standard Time (UTC+05:00, no daylight saving), slash dates are day/month/year and amounts are in PKR. The shop confirms these facts when it confirms its mapping." |
+
+A test checks that the processing profile and the validation registry entry are identical. No real shop's data has been read with this profile yet.
+
+## 6. Change log
 
 | Date | Profile | Version | Change |
 | --- | --- | --- | --- |
@@ -300,3 +318,4 @@ The 85 slash dates are 57 injected `DATE_ORDER_CONFLICT` values (US order, inval
 | 2026-12-02 | `pk-presentation` | 1 | Proposed entry from the approved spec (D18) and the intake profile |
 | 2026-12-02 | `uci-online-retail-ii` | 2 | Owner approved `Europe/London` (D2-UCI) and the non-product list v1 (23 codes); `GIFT`, `DCGSLBOY` and `DCGSLGIRL` treated as products |
 | 2026-12-02 | `uci-online-retail-ii` | 2 | Owner approved non-product list v2: the five gift-voucher codes found by the Codex reviews, 28 codes and 6,014 rows in total |
+| 2026-12-25 | `pk-retail` | 1 | Added for import mapping step S1.2: `DMY`, `Asia/Karachi`, `PKR`, non-product list v1 (`DELIVERY`, `COD-FEE`); owner accepted with S1.2 the same day |

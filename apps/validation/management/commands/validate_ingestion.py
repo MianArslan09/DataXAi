@@ -9,7 +9,7 @@ from uuid import UUID
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
-from validation import dataset, runs, service
+from validation import dataset, registries, runs, service
 from validation.codes import RunStatus
 from validation.exceptions import ValidationRefused
 
@@ -53,6 +53,7 @@ class Command(BaseCommand):
         parser.add_argument("--contract-version")
         parser.add_argument("--list-profile")
         parser.add_argument("--list-version", type=int)
+        parser.add_argument("--return-convention", choices=registries.RETURN_CONVENTIONS)
 
     def handle(self, *args, **options):
         name, version = options["list_profile"], options["list_version"]
@@ -73,6 +74,7 @@ class Command(BaseCommand):
                 rules_version=options["rules_version"],
                 thresholds_version=options["thresholds_version"],
                 contract_version=options["contract_version"],
+                return_convention=options["return_convention"],
             )
             if report["status"] == runs.IN_PROGRESS:
                 raise CommandError(f"IN_PROGRESS {report['run_id']}", returncode=IN_PROGRESS_EXIT)

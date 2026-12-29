@@ -2681,3 +2681,227 @@ After a worker stops during a validation, the retry waits for the engine's 10-mi
 - An independent review.
 
 Volume 6 remains closed.
+
+## 2026-12-25 — Standard Sales Format step S1.1 accepted
+
+**IMPLEMENTED · TESTED · LOCALLY VERIFIED · POSTGRES VERIFIED · FORMALLY OWNER ACCEPTED on 2026-12-25. Linux CI NOT VERIFIED. Git integration pending.**
+
+On 2026-12-24 the owner approved the plan for the DataXAi Standard Sales Format and its import mapping, in five steps (S1.1 to S1.5), together with its decisions. This supersedes the "Proposed" status of the [3 December roadmap proposal](PROJECT_ROADMAP.md#2026-12-03--proposed-shop-specific-column-mapping-for-sales-imports). The owner authorized S1.1 the same day and accepted it on 2026-12-25 ("Accept S1.1"). The contract is in [import-mapping-contract.md](import-mapping-contract.md).
+
+### What was accepted
+
+S1.1 lets the ETL read a CSV or XLSX file that uses the shop's own column names, through a confirmed mapping passed in as a plain object. It adds no API, screen, profile, database record or migration.
+
+- `apps/etl/column_mapping.py` (new) defines the `column-mapping-v1` mapping. It holds the exact confirmed header, the shop column for each Standard Format field, the fields declared "not supplied", the "use the name as the code" choice, a version and a SHA-256 digest. It refuses missing, unknown, repeated or oversized parts.
+- The CSV and Excel readers and the snapshot CSV check take an optional mapping. A mapped file must have exactly the confirmed header, in the same order, on every selected sheet. Mapped CSV cells are read as text. Only mapped columns are staged, chosen by position, under the eight internal names. The optional fields `unit`, `order_status`, `discount`, `city` and `payment_method` become extra columns. Country is always blank for mapped files.
+- `CsvScope` and `ExcelScope` gain `mapping=None` as their last field. Unmapped files keep `file-parser-v1` byte for byte. Mapped files use `file-parser-v2`, which stores the mapping, its version and its digest in the bound recipe. Binding verification rebuilds the mapping from the stored recipe, so a retry or recovery uses its own mapping.
+- `CANONICAL_COLUMNS`, SER-v1, `AliasMapper`, `row-key-v1`, `interpretation-v2`, contract C8 and `rules-v1.1` are unchanged.
+
+### Evidence
+
+- **Before the change.** On 2026-12-24, before changing any code, Claude recorded the recipe text, the fingerprints of all 11 staged batches and their row-key digests for the existing fixtures at `main` `a7413cc`. After the change all of them matched. The record is in `D:\DataXAi-Archive\import-mapping-s1.1\`, outside Git, and the same values are pinned in `test_column_mapping.py`.
+- **Quick checks by Claude, 2026-12-24, Windows, SQLite.** 431 passed with 1 allowed skip, across the new tests and the reader, snapshot, row-key and upload-worker tests. Ruff, Black, isort and the whitespace check passed.
+- **Runs by Claude at the owner's request, 2026-12-25, Windows.** PostgreSQL was required (`DATAXAI_REQUIRE_STAGING_POSTGRES=1`), and `TEST_SOURCE_DATABASE_URL` used the CI value. The logs are in the owner's Downloads folder (`s1.1-*`).
+
+| Check | Result |
+| --- | --- |
+| Focused run: `test_column_mapping.py`, `test_column_mapping_postgres.py`, `test_ingestion_completion.py`, `test_source_snapshots.py` | 171 passed, 1 allowed skip (POSIX directory fsync), 61 s |
+| Full suite | 2,818 collected: 2,775 passed, 43 allowed skips, 0 failures, 0 errors, in 26 min 40 s |
+| Skip checker with `ci/allowed_skips_windows.txt` | RESULT: PASS |
+| `manage.py check` and `makemigrations --check --dry-run` | No issues; no changes detected |
+
+The full suite includes the 78 new tests: 73 without a database and 5 on PostgreSQL. It also includes the Security Gate code merged through PR #31. It ran that code together with the uncommitted S1.1 change, so it is not a run of `a7413cc` alone.
+
+**Review.** Self-review by Claude only. No independent review was done for this step.
+
+### Limits
+
+- Nothing passes a mapping yet. The upload worker still builds unmapped scopes, so live imports behave as before. Saving mappings, the preview and the API are S1.2.
+- Until S1.2, a mapping refusal reaching the worker would be reported as `malformed_source`.
+- A mapped CSV is staged as text, by decision. A canonical CSV is still read with inferred types, so the same data can stage differently in the two forms. For example, a code column holding only `00123` and `00456` becomes the numbers 123 and 456 in a canonical CSV, but keeps its leading zeros in a mapped one. S1.1 compares mapped layouts with each other, not with a canonical-header file.
+- PostgreSQL sources still need the canonical column names.
+- Title rows above the header and separate date and time columns (S1.4) are not covered, and neither is a shop's own return convention (S1.5).
+- Linux CI and the live Docker worker are NOT VERIFIED for this change.
+
+### Git
+
+The work is uncommitted on `feat/etl-import-mapping`, created from `main` at `a7413cc`. The owner approves the separate code and documentation commits, the push and the PR.
+
+## 2026-12-25 — Standard Sales Format step S1.2 accepted
+
+**IMPLEMENTED · TESTED · LOCALLY VERIFIED · POSTGRES VERIFIED · FORMALLY OWNER ACCEPTED on 2026-12-25. Linux CI NOT VERIFIED. DOCKER NOT VERIFIED. Not live.**
+
+The owner accepted step S1.2 on 2026-12-25 ("Accept S1.2, commit it locally, continue"), including the additions to contract `api-10a-v1` listed below. Before S1.2 the owner chose: the same branch as S1.1, with one local commit per stage and one PR after all stages (this replaces the earlier "own new branch" note for S1.2); a new read-only ETL service; at most 20 preview rows of mapped columns, kept until processing starts; and only the Seller creating import sources and confirming mappings. The contract is [import-mapping-contract.md](import-mapping-contract.md) §10.
+
+### What was accepted
+
+- **Records and migration.** `submissions/0002_import_mapping` adds `ImportSource`, `SubmissionJob` (one header inspection per sourced submission, and previews) and `MappingVersion` (never changed after it is saved). `Submission` gains its import source, confirmed mapping version and chosen worksheets; `Execution` gains the mapping version the Manager approved. No ETL model or migration changed.
+- **Read-only ETL service.** `apps/etl/import_preview.py`: `inspect_file`, `preview_file` and `count_prefix_c_orders`. They read through the accepted snapshot custody and readers and write nothing to the database. This is the fourth group of ETL services the submissions app uses.
+- **Flow.** The Seller creates an import source, uploads a file for it, sees the header with suggestions, asks for a preview and confirms it with the stated facts (heading row 1, unit price is the selling price, return convention, PKR, Asia/Karachi, DMY). The Manager approves by starting processing with the mapping's digest; starting removes the preview's sample rows. The worker reads the file through the approved version (`file-parser-v2`). The Admin reads everything. Files without an import source behave exactly as before.
+- **`pk-retail` profile, version 1.** `DMY`, `Asia/Karachi`, `PKR`, non-product list `DELIVERY`, `COD-FEE`. Added to the processing profiles and the validation registries, with pinned digests. No existing entry changed.
+- **Order numbers starting with `C`.** Refused at confirmation when they appear in the preview, and checked in the whole file by the worker before binding (`order_id_prefix_c`), unless the shop declared `INVOICE_PREFIX_C`.
+- **Contract `api-10a-v1` additions (owner accepted).** Endpoints M1 to M6; S1 takes an optional `import_source`; E1 takes `mapping_digest` for a sourced submission; S2 and S3 gain `import_source`, `mapping_state`, `mapping` and `selected_sheets`; new error codes; new CONTENT failure codes `mapping_mismatch` and `order_id_prefix_c`; the `unsupported_profile` message is now "The profile is not supported." Two pinned Volume 10a tests were extended for these additions. Details: [backend-api-integration.md](backend-api-integration.md#import-mapping-endpoints--s12-2026-12-25).
+
+### Evidence
+
+All runs on Windows on 2026-12-25 at the uncommitted change on `feat/etl-import-mapping` (base `e0a0223`). Logs are in the owner's Downloads folder (`s1.2-*`).
+
+| Check | Who | Result |
+| --- | --- | --- |
+| Focused run with PostgreSQL required: all submissions tests, `test_import_preview.py`, `test_column_mapping.py`, `test_column_mapping_postgres.py`, `test_source_profile_characterization.py`, `test_registries.py` | Claude | 532 passed, 0 failures, 0 skips |
+| `test_import_mapping_postgres.py`: a confirmed mapping processed end to end by the real worker with `file-parser-v2`; a canonical file still `file-parser-v1`; database rules | Claude | 3 of 3 passed |
+| Full suite, PostgreSQL required | Owner | 2,921 collected: 2,878 passed, 43 allowed skips, 0 failures, 0 errors, in 52 min 51 s |
+| Skip checker with `ci/allowed_skips_windows.txt` | Claude, on the owner's results file | RESULT: PASS |
+| `manage.py check`, `makemigrations --check --dry-run`, Ruff, Black, isort, whitespace | Claude | Clean on the final code |
+
+The full suite ran from 17:14 to 18:07; the Windows power log shows the laptop first entered standby at 18:42, after the run. It took twice as long as S1.1 because twelve tests that use the separate source database each waited about two minutes longer than in S1.1; all of them passed. The cause of that wait was not established. One existing PytestWarning (`record_property` with `xunit2`) also appeared in S1.1.
+
+**Defect found during testing.** PostgreSQL refused the confirmation step's row lock (`FOR UPDATE` on the nullable side of a join), which SQLite had allowed. Fixed by locking only the submission row; the PostgreSQL tests cover it.
+
+**Review.** Self-review by Claude only. No independent review was done for this step.
+
+### Limits
+
+- Not live. The Docker worker image does not contain this code, and `submissions 0002` is not applied to the owner's database. Both are S1.3 steps that need separate owner approval.
+- The preview is a 20-row sample. Apart from the whole-file `C` check, problems in later rows show only when the file is processed. The `C` check reads the file one extra time.
+- A Seller can still choose a column of names as `customer_id`; only phone-like labels and values are caught.
+- Preview rows of a submission that is never started are kept.
+- A reused mapping version keeps the preview it was first confirmed from.
+- The sweep's removal of late preview rows is tested on SQLite only.
+- Title rows, separate date and time columns (S1.4) and the return convention in validation (S1.5) are not covered. Screens are S1.3.
+- Linux CI is NOT VERIFIED.
+
+### Git
+
+On the owner's instruction, S1.2 is committed locally on `feat/etl-import-mapping` in one code commit and one documentation commit, after the two S1.1 commits. Nothing is pushed. The push and the single PR follow after the later stages, each with the owner's approval.
+
+## 2026-12-26 — Standard Sales Format step S1.3 accepted
+
+M Arslan Ahmad formally accepted step S1.3 on 2026-12-26 ("Accept S1.3"): the import mapping screens, the order sheet and the live run. **IMPLEMENTED · TESTED · LOCALLY VERIFIED · POSTGRES VERIFIED · DOCKER VERIFIED** on Windows. Linux CI is NOT VERIFIED. Details are in [`import-mapping-contract.md`](import-mapping-contract.md) §11.
+
+### What was accepted
+
+- Seller screens to choose or add a shop layout at upload, match columns, preview and confirm; a Manager screen that shows the confirmed mapping and starts with its digest.
+- The DataXAi order sheet in CSV and Excel, holding only a heading row that the suggestions match completely.
+- The merge of `main` into `feat/etl-import-mapping` (`6d9071a`), which brings in the validation API (PRs #33 and #34).
+
+### Rollout on the owner's computer
+
+| Step | Result |
+| --- | --- |
+| Backup, 2026-12-25 | `D:\DataXAi-Archive\db-backups\before-import-mapping-20261225.dump`, 28,503,095 bytes, readable by `pg_restore --list` (307 entries); SHA-256 in `SHA256SUMS.txt`. A test restore is NOT VERIFIED. |
+| Worker image, 2026-12-25 | Rebuilt as `53e56ccec43c` from the working tree; its 301 Python files match it, libraries unchanged, no `.env`. The previous image is kept as `dataxai-worker:before-import-mapping`. |
+| Migrations, 2026-12-26 | The owner applied `submissions 0002` and `validation 0003` from the Docker worker and restarted it. The worker registers `submissions.process_job`, `validation.process_request` and `validation.sweep`. |
+| Live run, 2026-12-26 | An invented 10-row shop CSV with its own column names sealed 10 received, 10 staged, 9 SAFE, 1 UNRESOLVED. |
+
+### Evidence
+
+| Check | Who | Result |
+| --- | --- | --- |
+| Full suite, 2026-12-26 | Owner | 2,968 tests: 2,925 passed, 43 skipped, 0 failed, 0 errors (59 min 25 s) |
+| Skip checker (Windows list) | Claude, on the owner's report | PASS, all 43 skips allowed |
+| Browser suite, after the last fix | Owner | 88 passed |
+| Focused run after the merge, 2026-12-25 | Claude | 562 passed with PostgreSQL required |
+
+### Defect found in the live run
+
+The preview page went blank on the first UNRESOLVED row, because the backend sends no interpreted values for such a row and the screen read them anyway. The test fixtures had used invented values, so the browser tests missed it. Fixed on 2026-12-26; the fixtures now follow the backend.
+
+### Review
+
+Self-review only. No independent review of S1.3.
+
+### Limits
+
+- The preview API sends customer ID values to the browser; the screen hides them. A backend fix awaits the owner's decision.
+- The template is the default layout at upload; a second upload of a layout is filled from the suggestions, not the earlier mapping.
+- A live validation run on the owner's database is NOT VERIFIED.
+
+### Git
+
+Local commits on `feat/etl-import-mapping`, not pushed. Push and the single pull request wait for the owner's approval after the remaining stages.
+
+## 2026-12-26 — Standard Sales Format step S1.5 accepted
+
+M Arslan Ahmad formally accepted step S1.5 on 2026-12-26 ("Accept S1.5 and commit"), after approving its design with decisions D1 to D4 as recommended. **IMPLEMENTED · TESTED** by Claude's quick checks on Windows. **POSTGRES NOT VERIFIED; full suite NOT VERIFIED; Linux CI NOT VERIFIED.** The owner chose not to rerun the suite locally and to rely on CI for the pull request. See the [design and implementation notes](validation-rules-v1.2-design.md).
+
+### What was accepted
+
+- `rules-v1.2` changes only R06. Which rows count as returns follows the return convention confirmed with the mapping: `NEGATIVE_QUANTITY` is never flagged, `NO_RETURNS` flags a negative quantity, `STATUS_COLUMN` reads the word list `return-status-v1`, and `INVOICE_PREFIX_C` keeps the `rules-v1.1` decision. Template files keep `INVOICE_PREFIX_C`.
+- Each run pins `return_convention`; a mapped import must name it. The worker takes it from the mapping the import was read with.
+- `rules-v1.1` is retired. Its results are reported as outdated and can be replaced.
+- The confirmation screen lists the return words, and the validation screen explains the two new reasons.
+
+### Evidence
+
+| Check | Who | Result |
+| --- | --- | --- |
+| `test_return_conventions`, `test_row_checks`, `test_registries`, `test_runs` | Claude | 120 passed |
+| `test_jobs` | Claude | 15 passed |
+| Browser specs `import-mapping`, `validation-api` | Claude | 10 passed |
+| Ruff, Black, isort, `tsc`, Prettier | Claude | Clean |
+| PostgreSQL tests, full Python suite, full browser suite | — | NOT VERIFIED |
+
+### Review
+
+Self-review only. No independent review.
+
+### Limits
+
+- The changed PostgreSQL tests (`test_dataset_postgres.py`, `test_import_mapping_postgres.py`) have not run.
+- Not live. The worker image still runs the earlier code, and a rebuild is a separate owner-approved step. No migration is needed.
+- The status word list is English only.
+
+### Git
+
+Local commits on `feat/etl-import-mapping`, not pushed. S1.4 is deferred until a real shop file needs it. Next: push and the single pull request, each with the owner's approval.
+
+## 2026-12-29 — Standard Sales Format step S1.6 accepted
+
+M Arslan Ahmad formally accepted step S1.6 on 2026-12-29 ("Accept S1.6 and commit it locally"). It was built on 2026-12-27 to close the format before Volume 6. **IMPLEMENTED · TESTED** by Claude's quick checks on Windows. **POSTGRES NOT VERIFIED; full suite NOT VERIFIED; Linux CI NOT VERIFIED; not live.** See the [contract, section 12](import-mapping-contract.md#12-closing-the-format-step-s16).
+
+### What was accepted
+
+- **Sales channel.** Each import source records POS, WhatsApp, Instagram or another channel, chosen by the Seller. This was in the plan approved on 2026-12-24 and was missed in S1.2 and S1.3. Older sources read as "Not stated".
+- **Customer IDs.** Previews no longer store them or send them to the browser. Imported rows are unchanged.
+- **Layout choice.** The upload screen preselects nothing, and uploading waits for a choice.
+- **Three layouts from UCI sales.** `scripts/make_uci_shop_layouts.py` writes the same 316 public UCI rows as a POS, a WhatsApp and an Instagram file. The sales are real public data; the layouts are simulated. No real shop file is available yet.
+
+### Evidence
+
+| Check | Who | Result |
+| --- | --- | --- |
+| All submission tests that need no PostgreSQL | Claude, 2026-12-27 | 407 passed |
+| Browser suite | Claude, 2026-12-27 | 89 passed |
+| Three UCI layouts read through their mappings | Claude, 2026-12-27 | 316 of 316 rows SAFE in each; same sales, units and value |
+| Ruff, Black, isort, `tsc`, Prettier, migration drift | Claude, 2026-12-27 | Clean |
+| PostgreSQL tests, full Python suite, Linux CI, live run | — | NOT VERIFIED |
+
+Self-review only. No independent review.
+
+### Limits and rollout
+
+- Migration `submissions 0003_sales_channel` is not applied. Until it is, this code's import pages fail on the owner's database. Order: back up, rebuild the worker, apply the migration, then open the website.
+- The limits that stay open are listed in section 12.5 of the contract. A returned status with a positive quantity is only flagged, so Volume 6 must repair or hold it before publication.
+- The UCI layout files are for testing imports only. `pk-retail` reads their pound prices as PKR.
+
+### Git
+
+Local commits on `feat/etl-import-mapping`, not pushed. S1.4 stays deferred, so Stage 1 is not described as fully complete. Next: push, one pull request for S1.1 to S1.6, merge, rollout and a live import of the three files, each with the owner's approval. Volume 6 is not authorized yet.
+
+## 2026-12-29 — Format branch pushed and one code folder
+
+The owner approved the push ("yes push it"). `feat/etl-import-mapping` is on GitHub at `d8d87fd`, 11 commits ahead of `main` at `bb21877`. This supersedes the "not pushed" notes for S1.1 to S1.6. The pull request, Linux CI, merge and rollout are pending.
+
+**One code folder.** `D:\dataxai` is the only checkout. The leftover worktree `D:\dataxai-validation` was removed at the owner's request. It had no unsaved changes, and its branch `docs/validation-acceptance` is kept and is fully in `main` (PR #34). The recovery and backup branches and the stash were not touched.
+
+These folders on drive D hold data, not code. Keep them:
+
+| Folder | Holds |
+| --- | --- |
+| `D:\dataxai-runtime` | Uploaded sales files used by the website and the worker, an early database backup, and the Great Expectations test environment |
+| `D:\DataXAi-Archive` | Evidence, reviews, database backups and test files |
+| `D:\DataXAi-Data` | The generated demo dataset |
+| `D:\DataXAi-Snapshots`, `D:\DataXAi-Activation` | Files from the owner's Windows ETL runs |
+
+`.gitignore` now covers the owner's `_local_archives/` folder and the Vite cache, and the README describes the current state.

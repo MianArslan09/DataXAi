@@ -27,6 +27,7 @@ from uuid import uuid4
 
 from django.conf import settings
 
+from etl.column_mapping import ColumnMapping, ColumnMappingError
 from etl.exceptions import ETLError, MalformedSourceError, MissingColumnsError
 from etl.sources._cleanup import cleanup_on_exit, close_resources
 from etl.sources.contract import CANONICAL_COLUMNS, SourceBatch
@@ -237,7 +238,11 @@ def _csv_tokens(text):
     yield None  # EOF also terminates a final record without a line ending.
 
 
-def _csv_header_width(columns):
+def _csv_header_width(columns, mapping=None):
+    if mapping is not None:
+        # The raw header, before pandas renames repeated names: exact names and order.
+        mapping.check_header(columns)
+        return len(columns)
     names = set(columns)
     if not names.issuperset(CANONICAL_COLUMNS):
         raise MissingColumnsError("Snapshot CSV is missing required header columns.")
@@ -246,7 +251,7 @@ def _csv_header_width(columns):
     return len(columns)
 
 
-def _csv_count(stream, encoding):
+def _csv_count(stream, encoding, mapping=None):
     # Check structure during the pre-hash read: pandas can truncate a surplus
     # field at a chunk boundary. This costs CPU but adds no file pass. Retain
     # header names only; data fields can span any number of read buffers.
@@ -292,7 +297,7 @@ def _csv_count(stream, encoding):
                         continue
                     if not blank:
                         if not width:
-                            width = _csv_header_width(columns)
+                            width = _csv_header_width(columns, mapping)
                         elif fields != width:
                             raise MalformedSourceError("Inconsistent snapshot CSV record width.")
                         else:
@@ -313,7 +318,7 @@ def _csv_count(stream, encoding):
     return count
 
 
-def _check_identity(stream, snapshot, csv_encoding=None):
+def _check_identity(stream, snapshot, csv_encoding=None, mapping=None):
     stream.seek(0)
     if os.fstat(stream.fileno()).st_size != snapshot.size_bytes:
         raise SnapshotError("Snapshot digest or length mismatch.")
@@ -324,7 +329,7 @@ def _check_identity(stream, snapshot, csv_encoding=None):
                 pass
         else:
             try:
-                count = _csv_count(reader, csv_encoding)
+                count = _csv_count(reader, csv_encoding, mapping)
             except (UnicodeError, LookupError):
                 raise MalformedSourceError("Invalid snapshot CSV syntax or encoding.") from None
     if raw.digest.hexdigest() != snapshot.sha256 or raw.length != snapshot.size_bytes:
@@ -468,6 +473,9 @@ class SnapshotTraversal:
             for batch in batches:
                 count += len(batch)
                 yield batch
+        except ColumnMappingError:
+            # Its messages name only DataXAi fields, counts and positions.
+            raise
         except MissingColumnsError:
             raise MissingColumnsError("Selected source is missing required columns.") from None
         except MalformedSourceError:
@@ -510,7 +518,7 @@ def _traverse(snapshot, source, csv_encoding=None):
         raise SnapshotError("Snapshot object is unavailable.") from None
     with cleanup_on_exit(stream.close):
         started = perf_counter()
-        expected_rows = _check_identity(stream, snapshot, csv_encoding)
+        expected_rows = _check_identity(stream, snapshot, csv_encoding, source.mapping)
         precheck_seconds = perf_counter() - started
         visits = _SheetVisits()
         with ExitStack() as parsers:
@@ -551,19 +559,31 @@ def _traverse(snapshot, source, csv_encoding=None):
         traversal._verified = True
 
 
+def _validate_mapping(mapping):
+    if mapping is not None and type(mapping) is not ColumnMapping:
+        raise SnapshotError("Expected a confirmed column mapping.")
+
+
 def open_snapshot_csv(
-    snapshot: SourceSnapshot, *, filename: str, batch_size: int = 50_000, encoding: str = "utf-8"
+    snapshot: SourceSnapshot,
+    *,
+    filename: str,
+    batch_size: int = 50_000,
+    encoding: str = "utf-8",
+    mapping: ColumnMapping | None = None,
 ):
     """Traverse a plain, rectangular CSV using its non-sensitive logical basename.
 
     Bound screening admits up to 8 Mi decoded characters in the logical header.
-    Data field and physical line lengths have no scanner limit. The pandas
-    reader retains its original inference options.
+    Data field and physical line lengths have no scanner limit. Without a mapping
+    the pandas reader retains its original inference options. With one, the raw
+    header must be exactly the confirmed header and cells are read as text.
     """
     _validate_options(filename, ".csv", batch_size)
     if not isinstance(encoding, str) or not encoding:
         raise SnapshotError("Invalid CSV encoding.")
-    return _traverse(snapshot, CsvSource(filename, batch_size, encoding), encoding)
+    _validate_mapping(mapping)
+    return _traverse(snapshot, CsvSource(filename, batch_size, encoding, mapping), encoding)
 
 
 def open_snapshot_excel(
@@ -572,9 +592,14 @@ def open_snapshot_excel(
     filename: str,
     sheet_names: Sequence[str] | None = None,
     batch_size: int = 50_000,
+    mapping: ColumnMapping | None = None,
 ):
-    """Stream selected worksheets in order, using stored formula results (data_only=True)."""
+    """Stream selected worksheets in order, using stored formula results (data_only=True).
+
+    With a mapping, every selected sheet's header must be exactly the confirmed header.
+    """
     _validate_options(filename, ".xlsx", batch_size)
+    _validate_mapping(mapping)
     if sheet_names is not None:
         if isinstance(sheet_names, (str, bytes)) or not isinstance(sheet_names, Sequence):
             raise MalformedSourceError("Expected an ordered sheet selection.")
@@ -585,4 +610,4 @@ def open_snapshot_excel(
             or len(set(sheet_names)) != len(sheet_names)
         ):
             raise MalformedSourceError("Invalid worksheet selection.")
-    return _traverse(snapshot, ExcelSource(filename, sheet_names, batch_size))
+    return _traverse(snapshot, ExcelSource(filename, sheet_names, batch_size, mapping))

@@ -13,7 +13,7 @@ from django.conf import settings
 from django.db import InterfaceError, OperationalError, close_old_connections, transaction
 from django.utils import timezone
 
-from submissions.models import Submission
+from submissions.models import Execution, Submission
 from submissions.worker import Heartbeat
 
 from . import dataset, registries, runs, service
@@ -137,6 +137,18 @@ def _failed(code, run_id=None):
     }
 
 
+def return_convention(ingestion_id):
+    """The convention declared with the mapping this import was read with (S1.5).
+
+    None for a template file, which keeps the template convention.
+    """
+    return (
+        Execution.objects.filter(ingestion_id=ingestion_id)
+        .values_list("mapping_version__return_convention", flat=True)
+        .first()
+    )
+
+
 def _run_engine(ingestion_id):
     """Run or reuse a validation. Returns the fields of the request's next state."""
     unavailable = dataset.gx_unavailable()
@@ -144,7 +156,9 @@ def _run_engine(ingestion_id):
         # Before any claim on the engine: a missing dependency must not cost a row pass.
         logger.error("Validation is unavailable: %s.", unavailable)
         return _failed(UNAVAILABLE)
-    report = service.validate_ingestion(ingestion_id)
+    report = service.validate_ingestion(
+        ingestion_id, return_convention=return_convention(ingestion_id)
+    )
     if report["status"] == runs.IN_PROGRESS:
         # Another worker, or one that died less than a lease ago, still holds the run.
         return {

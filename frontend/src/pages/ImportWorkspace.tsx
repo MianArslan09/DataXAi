@@ -20,7 +20,12 @@ import { href, importContractPreview } from '../routes'
 import { ApiError } from '../services/apiClient'
 import { number, type AuthenticatedUser } from '../services/contracts'
 import {
+  channelLabel,
+  salesChannels,
+  type ImportSource,
   type ProcessingState,
+  type SalesChannel,
+  type SourceKind,
   type SubmissionApi,
   type SubmissionPage,
   type SubmissionResponse,
@@ -29,8 +34,195 @@ import { ImportDetail } from './ImportDetail'
 import { ImportDashboard } from './ImportDashboard'
 import '../styles/imports.css'
 
+const kindOf = (file: File): SourceKind => (/\.xlsx$/i.test(file.name) ? 'EXCEL' : 'CSV')
+
+// The template option's value. An empty value means the Seller has not chosen yet.
+const templateLayout = 'TEMPLATE'
+
+// Which layout the file uses: the presentation template, or a shop's own columns.
+function LayoutChoice({
+  api,
+  file,
+  value,
+  disabled,
+  onChange,
+}: {
+  api: SubmissionApi
+  file: File | null
+  value: string
+  disabled: boolean
+  onChange: (id: string) => void
+}) {
+  const [sources, setSources] = useState<ImportSource[] | null>(null)
+  const [loadError, setLoadError] = useState('')
+  const [adding, setAdding] = useState(false)
+  const [name, setName] = useState('')
+  const [kind, setKind] = useState<SourceKind>('CSV')
+  const [channel, setChannel] = useState<SalesChannel | ''>('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let active = true
+    api.listImportSources().then(
+      (page) => active && setSources(page.results),
+      (cause: Error) => active && setLoadError(cause.message),
+    )
+    return () => {
+      active = false
+    }
+  }, [api])
+  useEffect(() => {
+    if (file) setKind(kindOf(file))
+  }, [file])
+  const fileKind = file ? kindOf(file) : null
+  const chosen = sources?.find((source) => source.id === value)
+  // A source of the other file type cannot take this file.
+  useEffect(() => {
+    if (chosen && fileKind && chosen.source_kind !== fileKind) onChange('')
+  }, [chosen, fileKind, onChange])
+
+  async function add(event: { preventDefault: () => void }) {
+    event.preventDefault()
+    if (saving || !name.trim() || !channel) return
+    setSaving(true)
+    setError('')
+    try {
+      const created = await api.createImportSource(name.trim(), kind, channel)
+      setSources((current) =>
+        [...(current ?? []), created].sort((a, b) => a.name.localeCompare(b.name)),
+      )
+      if (!fileKind || fileKind === created.source_kind) onChange(created.id)
+      setAdding(false)
+      setName('')
+      setChannel('')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'The import source could not be saved.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="layout-choice stack">
+      <label className="field">
+        <span>File layout</span>
+        <select
+          aria-label="File layout"
+          value={value}
+          disabled={disabled || (!sources && !loadError)}
+          onChange={(event) => onChange(event.target.value)}
+        >
+          <option value="" disabled>
+            Choose the file layout
+          </option>
+          <option value={templateLayout}>DataXAi presentation template · no mapping needed</option>
+          {(sources ?? [])
+            .filter((source) => !fileKind || source.source_kind === fileKind)
+            .map((source) => (
+              <option key={source.id} value={source.id}>
+                {source.name} · {channelLabel(source.sales_channel)} ·{' '}
+                {source.source_kind === 'EXCEL' ? 'Excel' : 'CSV'} ·{' '}
+                {source.latest_version
+                  ? 'mapping version ' + number(source.latest_version.version)
+                  : 'not mapped yet'}
+              </option>
+            ))}
+        </select>
+        <small>
+          Choose your shop's own layout, or add one, to match its columns after the upload. Mapped
+          files use Pakistani rupees, Pakistan time and day/month/year dates.
+        </small>
+      </label>
+      {loadError && (
+        // The template upload still works without the list, so this is a note, not an alert.
+        <div className="soft-note" role="status">
+          Shop layouts are unavailable: {loadError}
+        </div>
+      )}
+      {!adding ? (
+        <div>
+          <button
+            type="button"
+            className="btn secondary"
+            disabled={disabled}
+            onClick={() => setAdding(true)}
+          >
+            Add a shop layout
+          </button>
+        </div>
+      ) : (
+        <div className="new-source stack" role="group" aria-label="New shop layout">
+          <label className="field">
+            <span>Layout name</span>
+            <input
+              value={name}
+              maxLength={100}
+              placeholder="For example: Shop sales export"
+              onChange={(event) => setName(event.target.value)}
+              onKeyDown={(event) => {
+                // Enter saves the layout here; it must not submit the upload form around it.
+                if (event.key === 'Enter') void add(event)
+              }}
+            />
+          </label>
+          <label className="field">
+            <span>File type</span>
+            <select
+              value={kind}
+              disabled={!!fileKind}
+              onChange={(event) => setKind(event.target.value as SourceKind)}
+            >
+              <option value="CSV">CSV</option>
+              <option value="EXCEL">Excel (.xlsx)</option>
+            </select>
+          </label>
+          <label className="field">
+            <span>Sales channel</span>
+            <select
+              value={channel}
+              onChange={(event) => setChannel(event.target.value as SalesChannel)}
+            >
+              <option value="" disabled>
+                Choose where these sales were made
+              </option>
+              {salesChannels.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {error && <Notice error>{error}</Notice>}
+          <div className="action-row">
+            <button
+              type="button"
+              className="btn primary"
+              disabled={saving || !name.trim() || !channel}
+              onClick={add}
+            >
+              {saving ? 'Saving…' : 'Save layout'}
+            </button>
+            <button
+              type="button"
+              className="btn secondary"
+              disabled={saving}
+              onClick={() => {
+                setAdding(false)
+                setError('')
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function SubmissionUpload({ api, statusPath }: { api: SubmissionApi; statusPath: string }) {
   const input = useRef<HTMLInputElement>(null)
+  const [layout, setLayout] = useState('')
   const requestKey = useRef<string | null>(null)
   const sending = useRef(false)
   const [file, setFile] = useState<File | null>(null)
@@ -51,7 +243,7 @@ function SubmissionUpload({ api, statusPath }: { api: SubmissionApi; statusPath:
 
   async function upload(event: FormEvent) {
     event.preventDefault()
-    if (!file || sending.current || rejected) return
+    if (!file || !layout || sending.current || rejected) return
     if (!/\.(csv|xlsx)$/i.test(file.name) || file.size === 0 || file.size > 50 * 1024 * 1024) {
       setError('Choose a non-empty CSV or XLSX file of 50 MiB or less.')
       return
@@ -62,7 +254,11 @@ function SubmissionUpload({ api, statusPath }: { api: SubmissionApi; statusPath:
     try {
       // The file and key identify one action, including manual retry after an uncertain response.
       requestKey.current ??= crypto.randomUUID()
-      const saved = await api.upload(file, requestKey.current)
+      const saved = await api.upload(
+        file,
+        requestKey.current,
+        layout === templateLayout ? undefined : layout,
+      )
       setRegistered(saved)
       setFile(null)
       requestKey.current = null
@@ -130,8 +326,22 @@ function SubmissionUpload({ api, statusPath }: { api: SubmissionApi; statusPath:
             </span>
             <span className="btn secondary">{file ? 'Choose another file' : 'Browse files'}</span>
           </label>
+          <LayoutChoice
+            api={api}
+            file={file}
+            value={layout}
+            disabled={busy}
+            onChange={(id) => {
+              if (sending.current) return
+              // A different layout is a different upload, so it gets a new key.
+              requestKey.current = null
+              setLayout(id)
+              setRejected(false)
+              setError('')
+            }}
+          />
           <div className="action-row">
-            <button className="btn primary" disabled={!file || busy || rejected}>
+            <button className="btn primary" disabled={!file || !layout || busy || rejected}>
               <FileUp size={16} />
               {busy
                 ? 'Uploading…'
@@ -152,6 +362,9 @@ function SubmissionUpload({ api, statusPath }: { api: SubmissionApi; statusPath:
               </button>
             )}
           </div>
+          {file && !layout && !busy && (
+            <p className="muted">Choose the file layout to upload this file.</p>
+          )}
           {error && <Notice error>{error}</Notice>}
           {error && requestKey.current && !rejected && (
             <p className="muted">
@@ -165,9 +378,15 @@ function SubmissionUpload({ api, statusPath }: { api: SubmissionApi; statusPath:
                 <strong>{registered.original_filename} registered</strong>
               </div>
               <Reference label="submission reference" value={registered.id} />
-              <p>Open the submission to check processing and receipt availability.</p>
+              <p>
+                {registered.mapping_state === 'NEEDS_MAPPING'
+                  ? 'Open the submission to match its columns, preview the file and confirm the mapping.'
+                  : 'Open the submission to check processing and receipt availability.'}
+              </p>
               <LinkButton to={importLink(statusPath, registered.id)}>
-                Open submission status
+                {registered.mapping_state === 'NEEDS_MAPPING'
+                  ? 'Match the columns'
+                  : 'Open submission status'}
               </LinkButton>
             </div>
           )}
@@ -177,7 +396,18 @@ function SubmissionUpload({ api, statusPath }: { api: SubmissionApi; statusPath:
         <div className="padded stack">
           <div>
             <h3>File layout</h3>
-            <p>Use the Pakistan retail presentation template in CSV or Excel format.</p>
+            <p>
+              Upload your shop's own sales export with a shop layout and match its columns once. The
+              DataXAi order sheet works the same way, and its columns are matched for you.
+            </p>
+            <p className="action-row">
+              <a className="table-link" href="templates/dataxai-order-sheet.csv" download>
+                Order sheet (CSV)
+              </a>
+              <a className="table-link" href="templates/dataxai-order-sheet.xlsx" download>
+                Order sheet (Excel)
+              </a>
+            </p>
           </div>
           <div>
             <h3>Processing</h3>
@@ -385,6 +615,7 @@ export function ImportWorkspace({
           api={api}
           submissionId={detail}
           canStart={manager}
+          canMap={seller}
           validationPath={seller ? undefined : href(user.appRole, 'validation')}
         />
       ) : (

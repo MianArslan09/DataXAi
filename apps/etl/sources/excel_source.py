@@ -10,6 +10,10 @@ Defaults to reading every sheet in the workbook, in order, because the
 real UCI file needs both of its sheets ("Year 2009-2010" and
 "Year 2010-2011") ingested - restricting to one sheet would silently
 drop half the real dataset.
+
+With a confirmed column mapping (etl.column_mapping), every selected sheet's
+header must be exactly the confirmed header, and each batch is mapped to the
+staged columns. Cell values keep their native types, as without a mapping.
 """
 
 import logging
@@ -47,11 +51,13 @@ class ExcelSource:
         path: Union[str, Path],
         sheet_names: Optional[Sequence[str]] = None,
         batch_size: int = 50_000,
+        mapping=None,
     ):
         self.path = Path(path)
         self._requested_sheets = list(sheet_names) if sheet_names else None
         self.sheet_names: list = []
         self.batch_size = batch_size
+        self.mapping = mapping
         self._workbook = None
         self._stream = None
 
@@ -123,7 +129,13 @@ class ExcelSource:
                     safe_log(logger, logging.WARNING, "excel_source.empty_sheet", extra={})
                     continue
 
-                missing = set(CANONICAL_COLUMNS) - set(header)
+                names = header
+                if self.mapping is not None:
+                    # Exact names and order. A confirmed header also passes the name
+                    # checks below; the batches carry the staged column names.
+                    self.mapping.check_header(header)
+                    names = self.mapping.staged_columns
+                missing = set(CANONICAL_COLUMNS) - set(names)
                 if visits is not None and (
                     any(
                         type(name) is not str or not name.strip() or "\0" in name for name in header
@@ -181,6 +193,10 @@ class ExcelSource:
 
     def _make_batch(self, header, rows, sheet_name: str, batch_number: int) -> SourceBatch:
         df = pd.DataFrame(rows, columns=header)
+        if self.mapping is not None:
+            # Built exactly as an unmapped batch first, so each column keeps the
+            # same pandas reading; empty XLSX cells are None.
+            df = self.mapping.apply(df, missing=None)
         safe_log(
             logger,
             logging.INFO,
