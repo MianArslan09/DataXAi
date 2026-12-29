@@ -5,6 +5,7 @@ import { ImportTime, Reference, shortReference } from '../components/ImportUI'
 import { ApiError } from '../services/apiClient'
 import { number } from '../services/contracts'
 import {
+  channelLabel,
   fieldLabel,
   returnConventions,
   returnStatusWords,
@@ -157,7 +158,7 @@ function FieldChoice({
 function PreviewResult({ preview }: { preview: PreviewJob }) {
   const result = preview.result
   if (!result) return null
-  // Customer IDs are never shown in the browser, only whether the column is mapped.
+  // The backend never sends customer IDs, so the preview has no column for them.
   const shown = standardFields.filter(
     (field) => field.name !== 'customer_id' && preview.mapping.fields[field.name] !== undefined,
   )
@@ -264,6 +265,8 @@ export function ConfirmedMappingCard({
           <Table headers={['DataXAi field', 'Column in the file']} rows={rows} />
         </div>
         <dl className="details">
+          <dt>Sales channel</dt>
+          <dd>{channelLabel(mapping.source.sales_channel)}</dd>
           <dt>Returns</dt>
           <dd>{convention?.label ?? mapping.return_convention}</dd>
           <dt>Unit price</dt>

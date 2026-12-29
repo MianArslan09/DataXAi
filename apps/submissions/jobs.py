@@ -26,7 +26,7 @@ from etl.import_preview import inspect_file, preview_file
 from etl.source_snapshots import SnapshotError
 
 from .exceptions import InvalidXlsx, UploadsNotConfigured, XlsxLimitsExceeded
-from .mapping import phone_like_customer_ids, remove_preview_rows
+from .mapping import phone_like_customer_ids, remove_preview_rows, without_customer_ids
 from .models import Execution, SubmissionJob
 from .processing import PROFILES, TRANSFORMATION_VERSION
 from .uploads import inspect_xlsx, stored_file_path, upload_root
@@ -120,7 +120,8 @@ def preview_result(path, job):
     _same_snapshot(preview.snapshot, submission)
     rows = list(preview.rows)
     return {
-        "rows": rows,
+        # The phone check below needs the customer IDs; the stored rows do not.
+        "rows": without_customer_ids(rows),
         "row_count": len(rows),
         "safe_rows": preview.safe_rows,
         "unresolved_rows": preview.unresolved_rows,

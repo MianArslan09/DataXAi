@@ -28,6 +28,7 @@ const header = ['Bill No', 'Bill Date', 'Item', 'Qty', 'Rate', 'Amount', 'Mobile
 const source: ImportSource = {
   id: sourceId,
   name: 'Invented shop export',
+  sales_channel: 'POS',
   source_kind: 'CSV',
   profile: 'pk-retail',
   created_by: seller,
@@ -46,7 +47,7 @@ const submission: SubmissionResponse = {
   created_at: created,
   processing_state: 'NOT_REQUESTED',
   execution: null,
-  import_source: { id: sourceId, name: source.name },
+  import_source: { id: sourceId, name: source.name, sales_channel: 'POS' },
   mapping_state: 'NEEDS_MAPPING',
   mapping: null,
   selected_sheets: null,
@@ -156,7 +157,7 @@ function preview(overrides: Partial<NonNullable<PreviewJob['result']>> = {}): Pr
 }
 const confirmed: ConfirmedMapping = {
   id: versionId,
-  source: { id: sourceId, name: source.name },
+  source: { id: sourceId, name: source.name, sales_channel: 'POS' },
   version: 1,
   digest,
   header,
@@ -229,10 +230,13 @@ test('a Seller adds a shop layout and uploads with it, without the fixed profile
   await page.getByRole('button', { name: 'Add a shop layout' }).click()
   await page.getByLabel('Layout name').fill(source.name)
   await expect(page.getByLabel('File type')).toBeDisabled()
+  // The channel is never guessed: the layout cannot be saved without one.
+  await expect(page.getByRole('button', { name: 'Save layout' })).toBeDisabled()
+  await page.getByLabel('Sales channel').selectOption('POS')
   // Enter saves the layout and must not submit the upload around it.
   await page.getByLabel('Layout name').press('Enter')
   await expect(page.getByLabel('File layout')).toHaveValue(sourceId)
-  expect(saved).toEqual([{ name: source.name, source_kind: 'CSV' }])
+  expect(saved).toEqual([{ name: source.name, source_kind: 'CSV', sales_channel: 'POS' }])
   expect(upload).toBe('')
   await page.getByRole('button', { name: 'Upload file' }).click()
   await expect(page.getByRole('link', { name: 'Match the columns' })).toHaveAttribute(
@@ -393,6 +397,50 @@ test('a Manager waits for the mapping, then starts with the confirmed digest', a
   await page.getByRole('button', { name: 'Start processing' }).click()
   await expect(page.getByRole('alert')).toContainText('Fixture stop.')
   expect(starts).toEqual([{ mapping_digest: digest }])
+})
+
+test('nothing is uploaded until the Seller chooses a layout', async ({ page }) => {
+  let uploads = 0
+  await page.route('**/api/import-sources/**', (route) =>
+    route.fulfill({
+      json: {
+        count: 2,
+        next: null,
+        previous: null,
+        // The second layout was saved before channels were recorded.
+        results: [source, { ...source, id: versionId, name: 'Older layout', sales_channel: null }],
+      },
+    }),
+  )
+  await page.route('**/api/submissions/', (route) => {
+    uploads += 1
+    return route.fulfill({ status: 201, json: submission })
+  })
+  await signInAs(page, 'business_analyst', '#/seller/submit')
+  await page.getByLabel('Sales file').setInputFiles({
+    name: 'export.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('invented'),
+  })
+  const button = page.getByRole('button', { name: 'Upload file' })
+  await expect(page.getByLabel('File layout')).toHaveValue('')
+  await expect(page.getByText('Choose the file layout to upload this file.')).toBeVisible()
+  await expect(button).toBeDisabled()
+  await expect(
+    page.getByRole('option', { name: /Invented shop export · Shop counter/ }),
+  ).toHaveCount(1)
+  await expect(page.getByRole('option', { name: /Older layout · Not stated/ })).toHaveCount(1)
+  await page.getByLabel('File layout').selectOption(sourceId)
+  await expect(button).toBeEnabled()
+  // A file of the other type clears the choice instead of falling back to the template.
+  await page.getByLabel('Sales file').setInputFiles({
+    name: 'export.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: Buffer.from('invented'),
+  })
+  await expect(page.getByLabel('File layout')).toHaveValue('')
+  await expect(button).toBeDisabled()
+  expect(uploads).toBe(0)
 })
 
 test('the preview never shows customer IDs, and a Seller can reopen and keep a confirmed mapping', async ({

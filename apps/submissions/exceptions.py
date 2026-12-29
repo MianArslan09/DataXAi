@@ -113,7 +113,7 @@ class InvalidImportSource(SubmissionsError):
     default_code = "invalid_import_source"
     default_detail = (
         "Give a name of 1 to 100 printable characters, a source_kind of CSV or EXCEL, "
-        "and a supported profile."
+        "a sales_channel of POS, WHATSAPP, INSTAGRAM or OTHER, and a supported profile."
     )
 
 

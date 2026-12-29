@@ -241,6 +241,15 @@ def phone_like_customer_ids(rows):
     return any(looks_like_phone_value(row["values"].get("customer_id")) for row in rows)
 
 
+def without_customer_ids(rows):
+    """Preview rows without their customer_id value: it is never stored in a preview
+    or sent to the browser. The mapping still shows which column holds it."""
+    return [
+        {**row, "values": {k: v for k, v in row["values"].items() if k != "customer_id"}}
+        for row in rows
+    ]
+
+
 def remove_preview_rows(submission_id):
     """Drop the sample rows of a submission's finished previews (owner decision: kept
     only until processing starts). Counts, flags and the mapping digest stay."""

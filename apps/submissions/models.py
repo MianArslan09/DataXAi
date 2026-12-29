@@ -237,10 +237,21 @@ class Execution(models.Model):
 class ImportSource(models.Model):
     """A named file layout of this business, such as "Shop POS export"."""
 
+    class SalesChannel(models.TextChoices):
+        POS = "POS", "Shop counter (POS)"
+        WHATSAPP = "WHATSAPP", "WhatsApp"
+        INSTAGRAM = "INSTAGRAM", "Instagram"
+        OTHER = "OTHER", "Another channel"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=100)
     source_kind = models.CharField(max_length=8, choices=Submission.SourceKind.choices)
     profile = models.CharField(max_length=64)
+    # Where these sales were made, declared by the Seller. Blank means it was never
+    # stated: only sources created before this field have that.
+    sales_channel = models.CharField(
+        max_length=10, choices=SalesChannel.choices, blank=True, default=""
+    )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="import_sources"
     )
@@ -255,6 +266,10 @@ class ImportSource(models.Model):
                 name="sub_import_source_kind",
             ),
             models.CheckConstraint(condition=~Q(profile=""), name="sub_import_source_profile"),
+            models.CheckConstraint(
+                condition=Q(sales_channel__in=["", "POS", "WHATSAPP", "INSTAGRAM", "OTHER"]),
+                name="sub_import_source_channel",
+            ),
         ]
 
     def __str__(self):

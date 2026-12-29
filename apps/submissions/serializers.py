@@ -6,7 +6,7 @@ from rest_framework import serializers
 
 from core.serializer_fields import UTCDateTimeField, utc_timestamp
 
-from .mapping import suggest
+from .mapping import suggest, without_customer_ids
 from .models import ImportSource, Submission, SubmissionJob
 from .processing import failure
 from .state import NOT_REQUESTED, effective_state
@@ -14,6 +14,15 @@ from .state import NOT_REQUESTED, effective_state
 NOT_NEEDED = "NOT_NEEDED"
 NEEDS_MAPPING = "NEEDS_MAPPING"
 CONFIRMED = "CONFIRMED"
+
+
+def source_summary(source):
+    """`sales_channel` is None for a source created before the channel was recorded."""
+    return {
+        "id": str(source.id),
+        "name": source.name,
+        "sales_channel": source.sales_channel or None,
+    }
 
 
 class UserSummarySerializer(serializers.Serializer):
@@ -56,7 +65,7 @@ class SubmissionSerializer(serializers.ModelSerializer):
 
     def get_import_source(self, submission):
         source = submission.import_source
-        return None if source is None else {"id": str(source.id), "name": source.name}
+        return None if source is None else source_summary(source)
 
     def get_mapping_state(self, submission):
         if submission.import_source_id is None:
@@ -116,8 +125,7 @@ def version_summary(version):
 def import_source_body(source):
     """One import source. Prefetch `versions` and select `created_by` for lists."""
     return {
-        "id": str(source.id),
-        "name": source.name,
+        **source_summary(source),
         "source_kind": source.source_kind,
         "profile": source.profile,
         "created_by": UserSummarySerializer(source.created_by).data,
@@ -166,6 +174,11 @@ def _inspection_result(job):
     return {"sheets": sheets, "latest_version": version_summary(latest)}
 
 
+def _preview_result(job):
+    """The stored preview without customer IDs, also for previews saved before S1.6."""
+    return {**job.result, "rows": without_customer_ids(job.result["rows"])}
+
+
 def job_body(job):
     body = {
         "id": str(job.id),
@@ -183,7 +196,9 @@ def job_body(job):
         body["sheet_names"] = job.request.get("sheet_names")
     if job.state == SubmissionJob.State.SUCCEEDED:
         body["result"] = (
-            _inspection_result(job) if job.kind == SubmissionJob.Kind.INSPECTION else job.result
+            _inspection_result(job)
+            if job.kind == SubmissionJob.Kind.INSPECTION
+            else _preview_result(job)
         )
     return body
 
@@ -192,7 +207,7 @@ def mapping_version_body(version, submission=None):
     content = version.content
     body = {
         "id": str(version.id),
-        "source": {"id": str(version.source_id), "name": version.source.name},
+        "source": source_summary(version.source),
         "version": version.version,
         "digest": version.digest,
         "header": content["header"],

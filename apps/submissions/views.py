@@ -314,6 +314,9 @@ class ExecutionReceiptView(SubmissionsAPIView):
 # --- Import mapping (S1.2) ------------------------------------------------------------
 
 
+IMPORT_SOURCE_KEYS = frozenset({"name", "source_kind", "sales_channel", "profile"})
+
+
 def _source_name(value):
     if type(value) is not str:
         raise InvalidImportSource()
@@ -345,19 +348,28 @@ class ImportSourceListView(SubmissionsAPIView):
 
     def post(self, request):
         data = request.data
-        if not isinstance(data, dict) or set(data) - {"name", "source_kind", "profile"}:
+        if not isinstance(data, dict) or set(data) - IMPORT_SOURCE_KEYS:
             raise InvalidImportSource()
         name = _source_name(data.get("name"))
         kind = data.get("source_kind")
         profile = data.get("profile", DEFAULT_MAPPED_PROFILE)
-        if kind not in Submission.SourceKind.values or profile not in MAPPED_PROFILES:
+        channel = data.get("sales_channel")
+        if (
+            kind not in Submission.SourceKind.values
+            or profile not in MAPPED_PROFILES
+            or channel not in ImportSource.SalesChannel.values
+        ):
             raise InvalidImportSource()
         if ImportSource.objects.filter(name__iexact=name).exists():
             raise ImportSourceExists()
         try:
             with transaction.atomic():
                 source = ImportSource.objects.create(
-                    name=name, source_kind=kind, profile=profile, created_by=request.user
+                    name=name,
+                    source_kind=kind,
+                    profile=profile,
+                    sales_channel=channel,
+                    created_by=request.user,
                 )
         except IntegrityError:
             # Another request created the same name first.

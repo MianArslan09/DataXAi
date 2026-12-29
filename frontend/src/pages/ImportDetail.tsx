@@ -28,6 +28,7 @@ import {
 import { ApiError } from '../services/apiClient'
 import { number } from '../services/contracts'
 import {
+  channelLabel,
   executionEvidence,
   type ConfirmedMapping,
   type ExecutionResponse,
@@ -662,7 +663,10 @@ export function ImportDetail({
                     {submission.import_source && (
                       <>
                         <dt>Import source</dt>
-                        <dd>{submission.import_source.name}</dd>
+                        <dd>
+                          {submission.import_source.name} ·{' '}
+                          {channelLabel(submission.import_source.sales_channel)}
+                        </dd>
                       </>
                     )}
                   </dl>

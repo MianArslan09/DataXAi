@@ -12,6 +12,7 @@ from datetime import timedelta
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -20,7 +21,7 @@ from etl.column_mapping import ColumnMapping, ColumnMappingError
 from etl.ingestion_completion import CsvScope, ExcelScope
 from etl.tests.test_source_snapshots import store as store
 from submissions import jobs, mapping, sweep, tasks, worker
-from submissions.models import Execution, MappingVersion, Submission, SubmissionJob
+from submissions.models import Execution, ImportSource, MappingVersion, Submission, SubmissionJob
 from submissions.processing import MAPPED_PROFILES, PROFILES
 from submissions.tests.factories import make_user
 from validation import registries
@@ -82,10 +83,9 @@ def code(response):
     return response.json()["error"]["code"]
 
 
-def make_source(user, name="Invented Shop", kind="CSV"):
-    response = client_for(user).post(
-        "/api/import-sources/", {"name": name, "source_kind": kind}, format="json"
-    )
+def make_source(user, name="Invented Shop", kind="CSV", channel="POS"):
+    body = {"name": name, "source_kind": kind, "sales_channel": channel}
+    response = client_for(user).post("/api/import-sources/", body, format="json")
     assert response.status_code == 201, response.content
     return response.json()
 
@@ -227,7 +227,9 @@ def test_a_seller_creates_an_import_source_and_everyone_reads_it(seller, manager
 def test_only_the_seller_creates_import_sources(manager, admin):
     for user in (manager, admin):
         response = client_for(user).post(
-            "/api/import-sources/", {"name": "X", "source_kind": "CSV"}, format="json"
+            "/api/import-sources/",
+            {"name": "X", "source_kind": "CSV", "sales_channel": "POS"},
+            format="json",
         )
         assert response.status_code == 403
 
@@ -235,7 +237,9 @@ def test_only_the_seller_creates_import_sources(manager, admin):
 def test_import_source_names_are_unique_ignoring_case(seller):
     make_source(seller, "Invented Shop")
     response = client_for(seller).post(
-        "/api/import-sources/", {"name": "invented shop", "source_kind": "CSV"}, format="json"
+        "/api/import-sources/",
+        {"name": "invented shop", "source_kind": "CSV", "sales_channel": "POS"},
+        format="json",
     )
     assert response.status_code == 409 and code(response) == "import_source_exists"
 
@@ -243,19 +247,51 @@ def test_import_source_names_are_unique_ignoring_case(seller):
 @pytest.mark.parametrize(
     "body",
     [
-        {"source_kind": "CSV"},
-        {"name": "", "source_kind": "CSV"},
-        {"name": "x" * 101, "source_kind": "CSV"},
-        {"name": "A\x00B", "source_kind": "CSV"},
-        {"name": "Shop", "source_kind": "JSON"},
-        {"name": "Shop", "source_kind": "CSV", "profile": "pk-presentation"},
-        {"name": "Shop", "source_kind": "CSV", "extra": 1},
-        {"name": 5, "source_kind": "CSV"},
+        {"name": None},
+        {"name": ""},
+        {"name": "x" * 101},
+        {"name": "A\x00B"},
+        {"name": 5},
+        {"source_kind": "JSON"},
+        {"profile": "pk-presentation"},
+        {"extra": 1},
+        # The channel is required and is never guessed.
+        {"sales_channel": None},
+        {"sales_channel": ""},
+        {"sales_channel": "pos"},
+        {"sales_channel": ["POS"]},
     ],
 )
 def test_an_invalid_import_source_is_refused(seller, body):
+    valid = {"name": "Shop", "source_kind": "CSV", "sales_channel": "POS"}
+    # None removes the key, so a missing key is covered too.
+    body = {key: value for key, value in {**valid, **body}.items() if value is not None}
     response = client_for(seller).post("/api/import-sources/", body, format="json")
     assert response.status_code == 400 and code(response) == "invalid_import_source"
+
+
+@pytest.mark.parametrize("channel", ["POS", "WHATSAPP", "INSTAGRAM", "OTHER"])
+def test_the_sales_channel_follows_the_import(root, seller, manager, channel):
+    source = make_source(seller, channel=channel)
+    assert source["sales_channel"] == channel
+    submission, body = confirmed(seller, source)
+    assert body["source"]["sales_channel"] == channel
+    detail = client_for(manager).get(f"/api/submissions/{submission.pk}/").json()
+    assert detail["import_source"] == {
+        "id": source["id"],
+        "name": "Invented Shop",
+        "sales_channel": channel,
+    }
+
+
+def test_a_source_saved_before_the_channel_reads_as_not_stated(seller):
+    ImportSource.objects.create(
+        name="Older layout", source_kind="CSV", profile="pk-retail", created_by=seller
+    )
+    listed = client_for(seller).get("/api/import-sources/").json()["results"]
+    assert [item["sales_channel"] for item in listed] == [None]
+    with pytest.raises(IntegrityError), transaction.atomic():
+        ImportSource.objects.update(sales_channel="FAX")
 
 
 # --- Upload and inspection --------------------------------------------------------------
@@ -267,7 +303,7 @@ def test_an_upload_for_a_source_queues_one_inspection(root, seller, settings):
     response = upload(seller, source["id"])
     assert response.status_code == 201
     body = response.json()
-    assert body["import_source"] == {"id": source["id"], "name": "Invented Shop"}
+    assert body["import_source"]["id"] == source["id"]
     assert body["profile"] == "pk-retail"
     assert body["mapping_state"] == "NEEDS_MAPPING" and body["mapping"] is None
     job = SubmissionJob.objects.get(submission_id=body["id"])
@@ -351,7 +387,7 @@ def test_a_preview_reads_the_first_rows_through_the_draft(root, seller, manager,
     assert (result["safe_rows"], result["unresolved_rows"], result["row_count"]) == (3, 0, 3)
     assert result["customer_id_phone_like"] is False and result["rows_removed"] is False
     first = result["rows"][0]
-    assert first["values"]["unit_price"] == "1250" and first["values"]["customer_id"] is None
+    assert first["values"]["unit_price"] == "1250" and "customer_id" not in first["values"]
     assert first["interpreted"]["order_datetime"] == "2025-03-04T09:05:00Z"
     # The unmapped Amount and Phone columns are never read into the preview.
     assert PHONE not in str(body) and "2500" not in str(result["rows"])
@@ -418,6 +454,28 @@ def test_phone_numbers_in_the_customer_column_block_confirmation(root, seller):
     assert preview["result"]["customer_id_phone_like"] is True
     response = confirm(seller, submission, preview)
     assert response.status_code == 400 and code(response) == "customer_id_looks_like_phone"
+
+
+def test_customer_ids_are_never_stored_in_a_preview_or_sent(root, seller, manager):
+    header = [*HEADER[:-1], "Customer"]
+    lines = [[*line[:-1], f"CUST-77{n}"] for n, line in enumerate(LINES)]
+    content = csv_bytes(header, lines)
+    submission = inspected(seller, make_source(seller)["id"], content=content)
+    draft = {"columns": [*COLUMNS, {"column": "Customer", "field": "customer_id"}]}
+    preview = previewed(seller, submission, draft)
+    assert preview["result"]["safe_rows"] == 3 and "CUST-77" not in str(preview)
+    # The Seller still sees which column holds the customer.
+    assert preview["mapping"]["fields"]["customer_id"] == "Customer"
+    job = SubmissionJob.objects.get(pk=preview["id"])
+    assert "CUST-77" not in str(job.result)
+    # A preview saved before this rule still holds the IDs; they are not sent.
+    job.result["rows"][0]["values"]["customer_id"] = "CUST-770"
+    SubmissionJob.objects.filter(pk=job.pk).update(result=job.result)
+    for user in (seller, manager):
+        body = client_for(user).get(f"/api/submissions/{submission.pk}/preview/").json()
+        assert body["result"]["rows"][0]["values"]["order_id"] == "B-1001"
+        assert "CUST-77" not in str(body)
+    assert confirm(seller, submission, preview).status_code == 200
 
 
 def test_an_excel_preview_uses_the_selected_sheet(root, seller):

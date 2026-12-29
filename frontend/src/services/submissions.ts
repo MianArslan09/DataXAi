@@ -26,10 +26,27 @@ export interface SubmissionResponse {
     requested_at: string
     receipt_available: boolean
   } | null
-  import_source: { id: string; name: string } | null
+  import_source: ImportSourceRef | null
   mapping_state: MappingState
   mapping: MappingSummary | null
   selected_sheets: string[] | null
+}
+
+// Where a shop layout's sales were made, declared by the Seller when adding it.
+export type SalesChannel = 'POS' | 'WHATSAPP' | 'INSTAGRAM' | 'OTHER'
+export const salesChannels: { value: SalesChannel; label: string }[] = [
+  { value: 'POS', label: 'Shop counter (POS)' },
+  { value: 'WHATSAPP', label: 'WhatsApp' },
+  { value: 'INSTAGRAM', label: 'Instagram' },
+  { value: 'OTHER', label: 'Another channel' },
+]
+// Null for a layout saved before the channel was recorded.
+export const channelLabel = (value: SalesChannel | null) =>
+  salesChannels.find((channel) => channel.value === value)?.label ?? 'Not stated'
+export interface ImportSourceRef {
+  id: string
+  name: string
+  sales_channel: SalesChannel | null
 }
 
 // S1.2 additions (docs/backend-api-integration.md, Import mapping endpoints).
@@ -41,9 +58,7 @@ export interface MappingSummary {
   confirmed_at: string
 }
 
-export interface ImportSource {
-  id: string
-  name: string
+export interface ImportSource extends ImportSourceRef {
   source_kind: SourceKind
   profile: string
   created_by: UserRef
@@ -155,7 +170,7 @@ export interface Confirmation {
 
 export interface ConfirmedMapping extends Omit<MappingContent, 'contract'> {
   id: string
-  source: { id: string; name: string }
+  source: ImportSourceRef
   version: number
   digest: string
   heading_row: number
@@ -399,10 +414,10 @@ export class SubmissionApi {
     return this.auth.authorized<ImportSourcePage>('/api/import-sources/?' + params)
   }
 
-  createImportSource(name: string, sourceKind: SourceKind) {
+  createImportSource(name: string, sourceKind: SourceKind, salesChannel: SalesChannel) {
     return this.auth.authorized<ImportSource>(
       '/api/import-sources/',
-      json({ name, source_kind: sourceKind }),
+      json({ name, source_kind: sourceKind, sales_channel: salesChannel }),
     )
   }
 
