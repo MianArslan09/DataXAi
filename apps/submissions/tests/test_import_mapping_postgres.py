@@ -24,7 +24,9 @@ from submissions import worker
 from submissions.models import Execution, ImportSource, MappingVersion, Submission, SubmissionJob
 from submissions.tests import test_import_mapping as api
 from validation import jobs, runs
+from validation.codes import RefusalCode
 from validation.exceptions import ValidationRefused
+from validation.tests.test_runs_postgres import supported as supported
 
 
 @pytest.fixture
@@ -41,7 +43,7 @@ def user(role=User.Role.BUSINESS_ANALYST):
     return User.objects.create_user(username=name, password="x", role=role)
 
 
-def test_a_confirmed_mapping_is_processed_with_file_parser_v2(root, activated, caplog):
+def test_a_confirmed_mapping_is_processed_with_file_parser_v2(root, supported, caplog):
     caplog.set_level(logging.DEBUG)
     seller, manager = user(), user(User.Role.DATA_ENGINEER)
     source = api.make_source(seller, f"Invented Shop {uuid.uuid4().hex[:8]}")
@@ -49,8 +51,8 @@ def test_a_confirmed_mapping_is_processed_with_file_parser_v2(root, activated, c
     response = api.start(manager, submission, mapping_digest=body["digest"])
     assert response.status_code == 202, response.content
     execution = Execution.objects.get(submission=submission)
-    # The test activates its own row-conversion version in a temporary folder.
-    Execution.objects.filter(pk=execution.pk).update(transformation_version=activated)
+    # The test activates its own row-conversion version, which validation also reads.
+    Execution.objects.filter(pk=execution.pk).update(transformation_version=supported)
 
     assert worker.run_execution(execution.pk) == "SUCCEEDED"
 
@@ -65,8 +67,9 @@ def test_a_confirmed_mapping_is_processed_with_file_parser_v2(root, activated, c
     assert jobs.return_convention(execution.ingestion_id) == declared
     pinned = runs.resolve_inputs(execution.ingestion_id, return_convention=declared).as_dict()
     assert pinned["return_convention"] == declared
-    with pytest.raises(ValidationRefused):
+    with pytest.raises(ValidationRefused) as refusal:
         runs.resolve_inputs(execution.ingestion_id)
+    assert refusal.value.code == RefusalCode.UNKNOWN_VERSION
     assert (proof.source_rows, proof.staged_rows) == (3, 3)
     assert proof.safe_rows == 3
     header = StagingBatch.objects.filter(ingestion_id=execution.ingestion_id).get().header
@@ -85,7 +88,7 @@ def test_a_confirmed_mapping_is_processed_with_file_parser_v2(root, activated, c
     assert preview.result["rows"] == [] and preview.result["safe_rows"] == 3
 
 
-def test_a_canonical_file_is_still_processed_with_file_parser_v1(root, activated):
+def test_a_canonical_file_is_still_processed_with_file_parser_v1(root, supported):
     seller, manager = user(), user(User.Role.DATA_ENGINEER)
     header = ["Invoice", "StockCode", "Description", "Quantity", "InvoiceDate", "Price"]
     header += ["Customer ID", "Country"]
@@ -94,7 +97,7 @@ def test_a_canonical_file_is_still_processed_with_file_parser_v1(root, activated
     submission = Submission.objects.get(pk=response.json()["id"])
     assert api.start(manager, submission).status_code == 202
     execution = Execution.objects.get(submission=submission)
-    Execution.objects.filter(pk=execution.pk).update(transformation_version=activated)
+    Execution.objects.filter(pk=execution.pk).update(transformation_version=supported)
 
     assert worker.run_execution(execution.pk) == "SUCCEEDED"
 
