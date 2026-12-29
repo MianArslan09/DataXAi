@@ -36,3 +36,9 @@ htmlcov/
 
 # Local volume-by-volume progress tracker
 /DataXAi Volume Tracker.xlsx
+
+# Local Archives
+/_local_archives/
+
+# Vite cache
+/frontend/.vite/

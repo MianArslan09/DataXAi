@@ -2888,3 +2888,20 @@ Self-review only. No independent review.
 ### Git
 
 Local commits on `feat/etl-import-mapping`, not pushed. S1.4 stays deferred, so Stage 1 is not described as fully complete. Next: push, one pull request for S1.1 to S1.6, merge, rollout and a live import of the three files, each with the owner's approval. Volume 6 is not authorized yet.
+
+## 2026-12-29 — Format branch pushed and one code folder
+
+The owner approved the push ("yes push it"). `feat/etl-import-mapping` is on GitHub at `d8d87fd`, 11 commits ahead of `main` at `bb21877`. This supersedes the "not pushed" notes for S1.1 to S1.6. The pull request, Linux CI, merge and rollout are pending.
+
+**One code folder.** `D:\dataxai` is the only checkout. The leftover worktree `D:\dataxai-validation` was removed at the owner's request. It had no unsaved changes, and its branch `docs/validation-acceptance` is kept and is fully in `main` (PR #34). The recovery and backup branches and the stash were not touched.
+
+These folders on drive D hold data, not code. Keep them:
+
+| Folder | Holds |
+| --- | --- |
+| `D:\dataxai-runtime` | Uploaded sales files used by the website and the worker, an early database backup, and the Great Expectations test environment |
+| `D:\DataXAi-Archive` | Evidence, reviews, database backups and test files |
+| `D:\DataXAi-Data` | The generated demo dataset |
+| `D:\DataXAi-Snapshots`, `D:\DataXAi-Activation` | Files from the owner's Windows ETL runs |
+
+`.gitignore` now covers the owner's `_local_archives/` folder and the Vite cache, and the README describes the current state.

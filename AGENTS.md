@@ -528,3 +528,7 @@ The owner formally accepted S1.6 on 2026-12-29: the sales channel, no customer I
 - Files made from UCI rows are "simulated layouts". Never call them real shop data, and never use them for forecasting.
 - Do not add import features (section 12.5 of the contract) until a real shop file needs them. Volume 6 must repair or hold a returned status with a positive quantity.
 - Next is one pull request for S1.1 to S1.6, then the rollout. Volume 6 stays closed until the owner authorizes it.
+
+## 2026-12-29 — Format branch pushed and one code folder
+
+`feat/etl-import-mapping` (S1.1 to S1.6) is on GitHub; its pull request, CI, merge and rollout are pending. `D:\dataxai` is the only checkout, and `D:\dataxai-validation` no longer exists. Never move or delete `D:\dataxai-runtime`: it holds the uploaded sales files that the website and the worker read. See the [dated record](docs/PROJECT_STATE.md#2026-12-29--format-branch-pushed-and-one-code-folder).
