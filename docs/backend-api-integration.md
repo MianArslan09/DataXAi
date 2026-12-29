@@ -352,3 +352,10 @@ Step S1.2 of the Standard Sales Format ([`import-mapping-contract.md`](import-ma
 **Rollout, not done yet.** Apply `submissions 0002` from the Docker worker after a backup, and rebuild the worker image so that it registers `submissions.process_job`. Both are separate owner-approved steps in S1.3.
 
 **Rollout done, 2026-12-25 and 2026-12-26 (S1.3).** The database was backed up first. The worker image was rebuilt and the migrations `submissions 0002` and `validation 0003` were applied from the Docker worker. The worker registers `submissions.process_job`, `validation.process_request` and `validation.sweep`. A mapped file was processed live; see [`import-mapping-contract.md`](import-mapping-contract.md) §11.3.
+
+**Additions of step S1.6, 2026-12-27** ([`import-mapping-contract.md`](import-mapping-contract.md) §12; owner accepted on 2026-12-29, not live).
+
+- M2 now requires `sales_channel`: `POS`, `WHATSAPP`, `INSTAGRAM` or `OTHER`. A missing or unknown value gives `invalid_import_source`.
+- `sales_channel` is returned with every import source (M1, M2), in `import_source` (S2, S3) and in the confirmed mapping's `source` (M6). It is `null` for a source created before this step.
+- M5 no longer returns `customer_id` in a preview row's `values`.
+- Rollout: apply `submissions 0003` before running this code on a real database.

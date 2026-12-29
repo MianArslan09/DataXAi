@@ -8,6 +8,8 @@
 
 **Status of step S1.5 (2026-12-26): IMPLEMENTED and TESTED by Claude's quick checks; POSTGRES NOT VERIFIED; FORMALLY OWNER ACCEPTED on 2026-12-26.** Validation now follows the declared return convention under `rules-v1.2`. See [`validation-rules-v1.2-design.md`](validation-rules-v1.2-design.md).
 
+**Status of step S1.6 (2026-12-27): IMPLEMENTED and TESTED by Claude's quick checks (§12); POSTGRES NOT VERIFIED; not live. FORMALLY OWNER ACCEPTED on 2026-12-29.** It adds the sales channel, removes customer IDs from previews and makes the layout an explicit choice.
+
 ## 1. Why this exists
 
 Every shop names its columns differently. A Pakistani POS export may say `Bill No`, `Qty` and `Rate`, where DataXAi expects `Invoice`, `Quantity` and `Price`. Before this work, DataXAi refused any file without its eight exact column names.
@@ -267,8 +269,8 @@ An invented CSV with columns Bill No, Bill Date, Item, Qty, Rate, Amount and Mob
 
 ### 11.4 Limits of S1.3
 
-- The preview API still sends customer ID values; only the screen hides them. A backend change needs the owner's decision.
-- The template is the default layout, which is easy to miss once a shop has layouts.
+- The preview API still sends customer ID values; only the screen hides them. A backend change needs the owner's decision. (Changed by S1.6, §12.2.)
+- The template is the default layout, which is easy to miss once a shop has layouts. (Changed by S1.6, §12.3.)
 - A second file of the same layout is filled in from the suggestions, not from the earlier confirmed mapping. Confirming the same choices reuses the version.
 - Linux CI and an independent review are NOT VERIFIED.
 
@@ -278,3 +280,49 @@ An invented CSV with columns Bill No, Bill Date, Item, Qty, Rate, Amount and Mob
 | --- | --- | --- |
 | `frontend/tests/import-mapping.spec.ts` | Layout choice and upload, matching, preview, confirmation, stale preview, `C` order numbers, Manager start with the digest, hidden customer IDs, reopening a mapping | TESTED (Playwright, fixture responses), 2026-12-26 |
 | `apps/submissions/tests/test_order_sheet_template.py` | Every Standard Format field suggested from the order sheet; the workbook holds only the heading row | TESTED on Windows, 2026-12-25 |
+
+## 12. Closing the format (step S1.6)
+
+Built on 2026-12-27 to close Stage 1; FORMALLY OWNER ACCEPTED on 2026-12-29. It changes no ETL contract, reader, mapping digest or validation rule.
+
+### 12.1 Sales channel
+
+Each import source records where its sales were made: `POS`, `WHATSAPP`, `INSTAGRAM` or `OTHER`. The Seller must choose it when adding a layout; it is never guessed from the file. It belongs to the source, not to a row, so no value is added to the shop's data. The submission, the import source and the confirmed mapping all show it, so a later step can compare channels. It cannot be changed; a shop that chose wrongly adds a new layout.
+
+A source created before this step has no channel. The API returns `null` and the screens say "Not stated". Migration `submissions/0003_sales_channel` adds the column and a database rule for the allowed values.
+
+### 12.2 Customer IDs in previews
+
+The worker still checks the preview's customer IDs for phone numbers, then drops them before saving the preview. The API also drops them from previews saved earlier. The mapping still names the column that holds the customer. The imported rows are unchanged.
+
+### 12.3 Layout choice
+
+The upload screen no longer preselects the presentation template. The upload button stays off until the Seller chooses the template or a shop layout. Choosing a file of the other type clears a layout that cannot take it.
+
+### 12.4 Three layouts from UCI sales
+
+`scripts/make_uci_shop_layouts.py` writes the first 316 rows (27 orders) of the public UCI Online Retail II workbook as three files: a POS export (Excel), WhatsApp orders (CSV) and Instagram orders (CSV). The sales are real public data. **The layouts are simulated:** the column names, statuses, handles and phone number are invented. On 2026-12-27 each file gave 316 rows, 316 SAFE, with the same orders, dates, products, quantities, prices and customers in all three, and the same units and value as the workbook. The invented phone number, handle and list price were not imported.
+
+UCI prices are pounds, but `pk-retail` reads every price as PKR. Use these files to test importing only, never for forecasting. Keep them outside the repository. The full UCI ingestion keeps its own profile.
+
+UCI marks a return with an order number starting with `C`, so confirm `INVOICE_PREFIX_C` for these files. The returns start after the first 20 rows, so the preview does not show them.
+
+### 12.5 Limits that stay open
+
+No real shop file has been tested. None of these is built:
+
+| Limit | Today | Proposed |
+| --- | --- | --- |
+| Title rows above the header; separate date and time columns (S1.4) | Not supported | When a real shop file needs them |
+| Reusing the last confirmed mapping for the next file | The form starts from the suggestions again | A small later improvement; the inspection already reports when the header matches |
+| A returned status with a positive quantity | R06 flags the row without a hold; the quantity stays positive | Volume 6 must repair or hold it, or the return would count as a sale |
+| Quantities such as 2.5 metres | UNRESOLVED; quantities are whole numbers from reading to the warehouse | Its own design, when a shop sells by the metre |
+| Prices such as `Rs. 1,250`, times such as `10:00 AM`, text dates without a time | UNRESOLVED | Consider as Volume 6 repairs; never invent a time |
+| Direct Instagram or WhatsApp connection | The order sheet | Future work |
+
+### 12.6 Tests
+
+| File | Covers | Status |
+| --- | --- | --- |
+| `apps/submissions/tests/test_import_mapping.py` | The channel is required, checked and shown; an older source reads as not stated; customer IDs are neither stored in a preview nor sent, including from an older preview | TESTED on Windows (SQLite), 2026-12-27 |
+| `frontend/tests/import-mapping.spec.ts` | A layout needs a channel; no upload before a layout is chosen; a file of the other type clears the choice | TESTED (Playwright, fixture responses), 2026-12-27 |

@@ -466,3 +466,13 @@ Open decisions: removing customer ID values from the preview API, and making the
 | S1.5 | Accepted 2026-12-26 on quick checks; PostgreSQL and the full suite are left to CI |
 
 Next: push `feat/etl-import-mapping`, open one pull request for S1.1 to S1.5, and after the merge rebuild the worker. Each step needs the owner's approval.
+
+## 2026-12-29 — Step S1.6 accepted
+
+| Step | Status |
+| --- | --- |
+| S1.1, S1.2, S1.3, S1.5 | Accepted, committed locally |
+| S1.4 | Deferred until a real shop file needs it |
+| S1.6 | Accepted 2026-12-29 on quick checks: sales channel, no customer IDs in previews, explicit layout choice |
+
+This closes the two open decisions noted on 2026-12-26. Next: push `feat/etl-import-mapping`, open one pull request for S1.1 to S1.6, merge, rebuild the worker, apply `submissions 0003` and import the three UCI layout files live. No more import features before Volume 6. Each step, and Volume 6 itself, needs the owner's approval.

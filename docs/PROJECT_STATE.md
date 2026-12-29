@@ -2855,3 +2855,36 @@ Self-review only. No independent review.
 ### Git
 
 Local commits on `feat/etl-import-mapping`, not pushed. S1.4 is deferred until a real shop file needs it. Next: push and the single pull request, each with the owner's approval.
+
+## 2026-12-29 — Standard Sales Format step S1.6 accepted
+
+M Arslan Ahmad formally accepted step S1.6 on 2026-12-29 ("Accept S1.6 and commit it locally"). It was built on 2026-12-27 to close the format before Volume 6. **IMPLEMENTED · TESTED** by Claude's quick checks on Windows. **POSTGRES NOT VERIFIED; full suite NOT VERIFIED; Linux CI NOT VERIFIED; not live.** See the [contract, section 12](import-mapping-contract.md#12-closing-the-format-step-s16).
+
+### What was accepted
+
+- **Sales channel.** Each import source records POS, WhatsApp, Instagram or another channel, chosen by the Seller. This was in the plan approved on 2026-12-24 and was missed in S1.2 and S1.3. Older sources read as "Not stated".
+- **Customer IDs.** Previews no longer store them or send them to the browser. Imported rows are unchanged.
+- **Layout choice.** The upload screen preselects nothing, and uploading waits for a choice.
+- **Three layouts from UCI sales.** `scripts/make_uci_shop_layouts.py` writes the same 316 public UCI rows as a POS, a WhatsApp and an Instagram file. The sales are real public data; the layouts are simulated. No real shop file is available yet.
+
+### Evidence
+
+| Check | Who | Result |
+| --- | --- | --- |
+| All submission tests that need no PostgreSQL | Claude, 2026-12-27 | 407 passed |
+| Browser suite | Claude, 2026-12-27 | 89 passed |
+| Three UCI layouts read through their mappings | Claude, 2026-12-27 | 316 of 316 rows SAFE in each; same sales, units and value |
+| Ruff, Black, isort, `tsc`, Prettier, migration drift | Claude, 2026-12-27 | Clean |
+| PostgreSQL tests, full Python suite, Linux CI, live run | — | NOT VERIFIED |
+
+Self-review only. No independent review.
+
+### Limits and rollout
+
+- Migration `submissions 0003_sales_channel` is not applied. Until it is, this code's import pages fail on the owner's database. Order: back up, rebuild the worker, apply the migration, then open the website.
+- The limits that stay open are listed in section 12.5 of the contract. A returned status with a positive quantity is only flagged, so Volume 6 must repair or hold it before publication.
+- The UCI layout files are for testing imports only. `pk-retail` reads their pound prices as PKR.
+
+### Git
+
+Local commits on `feat/etl-import-mapping`, not pushed. S1.4 stays deferred, so Stage 1 is not described as fully complete. Next: push, one pull request for S1.1 to S1.6, merge, rollout and a live import of the three files, each with the owner's approval. Volume 6 is not authorized yet.

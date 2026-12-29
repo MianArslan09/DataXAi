@@ -517,3 +517,14 @@ The owner formally accepted S1.5 on 2026-12-26: validation follows the shop's de
 - R06 is the only rule that reads the convention. Never treat a negative quantity as a fault for a `NEGATIVE_QUANTITY` shop, and never hold a row for R06.
 - A mapped import's validation must pin its declared convention; template files keep `INVOICE_PREFIX_C`. A new word list or convention is a new rules version.
 - S1.4 waits for a real shop file. Next is the single pull request for S1.1 to S1.5, then a worker rebuild, each with the owner's approval.
+
+## 2026-12-29 — Standard Sales Format step S1.6 accepted
+
+The owner formally accepted S1.6 on 2026-12-29: the sales channel, no customer IDs in previews and an explicit layout choice. It is IMPLEMENTED and TESTED by Claude's quick checks only. PostgreSQL, the full suite and Linux CI are NOT VERIFIED, and it is not live. See the [dated record](docs/PROJECT_STATE.md#2026-12-29--standard-sales-format-step-s16-accepted).
+
+- The Seller declares the sales channel for each import source. Never guess it, and show a missing one as "Not stated".
+- Never store or send `customer_id` values in a preview.
+- Apply `submissions 0003` before running this code on a real database.
+- Files made from UCI rows are "simulated layouts". Never call them real shop data, and never use them for forecasting.
+- Do not add import features (section 12.5 of the contract) until a real shop file needs them. Volume 6 must repair or hold a returned status with a positive quantity.
+- Next is one pull request for S1.1 to S1.6, then the rollout. Volume 6 stays closed until the owner authorizes it.
