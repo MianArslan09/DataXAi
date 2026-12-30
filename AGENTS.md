@@ -532,3 +532,12 @@ The owner formally accepted S1.6 on 2026-12-29: the sales channel, no customer I
 ## 2026-12-29 — Format branch pushed and one code folder
 
 `feat/etl-import-mapping` (S1.1 to S1.6) is on GitHub; its pull request, CI, merge and rollout are pending. `D:\dataxai` is the only checkout, and `D:\dataxai-validation` no longer exists. Never move or delete `D:\dataxai-runtime`: it holds the uploaded sales files that the website and the worker read. See the [dated record](docs/PROJECT_STATE.md#2026-12-29--format-branch-pushed-and-one-code-folder).
+
+## 2026-12-30 — Standard Sales Format closed
+
+S1.1, S1.2, S1.3, S1.5 and S1.6 are merged through PR #35 at `725359f`, passed Linux CI with PostgreSQL, and are live on the owner's computer. S1.4 stays deferred until a real shop file needs it. This supersedes the pending merge and rollout statements above. See the [dated record](docs/PROJECT_STATE.md#2026-12-30--standard-sales-format-merged-live-and-closed).
+
+- The worker runs image `612f4febc8a4`. Keep `dataxai-worker:before-sales-channel` until the owner approves its removal.
+- The three "UCI test" layouts and imports in the owner's database are test data. Never use them for forecasting or call them real shop data.
+- A PostgreSQL test that validates an import made with a temporary version must use the `supported` fixture.
+- Do not add import features. Next is a one-page Volume 6 plan for the owner; Volume 6 stays closed until the owner authorizes it.

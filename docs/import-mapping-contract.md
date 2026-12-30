@@ -10,6 +10,8 @@
 
 **Status of step S1.6 (2026-12-27): IMPLEMENTED and TESTED by Claude's quick checks (§12); POSTGRES NOT VERIFIED; not live. FORMALLY OWNER ACCEPTED on 2026-12-29.** It adds the sales channel, removes customer IDs from previews and makes the layout an explicit choice.
 
+**Status on 2026-12-30: S1.1, S1.2, S1.3, S1.5 and S1.6 are merged through PR #35, passed Linux CI with PostgreSQL, and are live on the owner's computer.** The three UCI layouts were imported live with the same result (§12.7). S1.4 is DEFERRED until a real shop file needs it. This replaces the "not live" and "POSTGRES NOT VERIFIED" notes above.
+
 ## 1. Why this exists
 
 Every shop names its columns differently. A Pakistani POS export may say `Bill No`, `Qty` and `Rate`, where DataXAi expects `Invoice`, `Quantity` and `Price`. Before this work, DataXAi refused any file without its eight exact column names.
@@ -326,3 +328,16 @@ No real shop file has been tested. None of these is built:
 | --- | --- | --- |
 | `apps/submissions/tests/test_import_mapping.py` | The channel is required, checked and shown; an older source reads as not stated; customer IDs are neither stored in a preview nor sent, including from an older preview | TESTED on Windows (SQLite), 2026-12-27 |
 | `frontend/tests/import-mapping.spec.ts` | A layout needs a channel; no upload before a layout is chosen; a file of the other type clears the choice | TESTED (Playwright, fixture responses), 2026-12-27 |
+
+### 12.7 Live run, 2026-12-30
+
+The three files from §12.4 were imported through the website and the Docker worker. The Seller added a layout for each file, matched the columns, previewed and confirmed with `INVOICE_PREFIX_C`. The Manager started each one.
+
+| | POS (Excel) | WhatsApp (CSV) | Instagram (CSV) |
+| --- | --- | --- | --- |
+| Fields suggested correctly | 7 of 7 | 4 of 8 | 4 of 8 |
+| Preview | 20 of 20 SAFE | 20 of 20 SAFE | 20 of 20 SAFE |
+| Rows received, staged and SAFE | 316 | 316 | 316 |
+| UNRESOLVED | 0 | 0 | 0 |
+
+The stored rows of the three imports match line by line: order, product code and name, quantity, price, customer and date. Prices were compared as numbers; one price of 130 is held as `1.3E+2` in the Excel import. No phone number, handle, note, list price or other unselected column was stored. The previews held no customer IDs, and their sample rows were removed when processing started. Validation was not run on these three imports.

@@ -2905,3 +2905,47 @@ These folders on drive D hold data, not code. Keep them:
 | `D:\DataXAi-Snapshots`, `D:\DataXAi-Activation` | Files from the owner's Windows ETL runs |
 
 `.gitignore` now covers the owner's `_local_archives/` folder and the Vite cache, and the README describes the current state.
+
+## 2026-12-30 — Standard Sales Format merged, live and closed
+
+**The format stage is closed, with S1.4 deferred.** On 2026-12-30 the owner approved writing this closing record ("Yes, write it"). S1.1, S1.2, S1.3, S1.5 and S1.6 are IMPLEMENTED, TESTED, LOCALLY VERIFIED, POSTGRES VERIFIED and DOCKER VERIFIED. S1.4 (title rows, and separate date and time columns) is DEFERRED until a real shop file needs it. This supersedes the pending statements of 2026-12-26 and 2026-12-29.
+
+### Merge and CI
+
+[PR #35](https://github.com/MianArslan09/DataXAi/pull/35) merged on 2026-12-29 at `725359f`. The first CI run failed in the main test job. Two PostgreSQL tests asked validation to read an import made with a temporary version that they had not registered, and validation correctly refused it. The mistake was in the tests; no application code changed. Commit `608cc32` fixed it.
+
+| Check | Run by | Result |
+| --- | --- | --- |
+| Validation and submission tests, PostgreSQL | Owner, Windows, 2026-12-29 | 806 passed, 0 failed, 0 skipped |
+| Full suite with PostgreSQL and the skip check | Linux CI on `608cc32` | Passed |
+| Lint, Docker build, frontend and browser tests | Linux CI on `608cc32` | Passed |
+| CI and frontend CI on `main` | Linux CI on `725359f` | Passed |
+
+### Rollout on the owner's computer, 2026-12-29
+
+1. Database backup `before-sales-channel-20261229.dump` in `D:\DataXAi-Archive\db-backups` (32,274,035 bytes, SHA-256 starts `c3bf7d3c`). It was read from start to end without errors; it was not restored.
+2. New worker image `612f4febc8a4`. The previous image `53e56ccec43c` is kept as `dataxai-worker:before-sales-channel`.
+3. Migration `submissions 0003_sales_channel` applied from the Docker worker. No migrations are waiting.
+
+### Live import of the three UCI layouts, 2026-12-30
+
+The owner signed in as the Seller and the Manager. Claude worked the screens in the browser. Section 12.7 of the [contract](import-mapping-contract.md) has the details.
+
+| File | Channel | Rows | SAFE | UNRESOLVED | Receipt starts |
+| --- | --- | --- | --- | --- | --- |
+| `pos-export.xlsx` | POS | 316 | 316 | 0 | `ece8e7ba` |
+| `whatsapp-orders.csv` | WhatsApp | 316 | 316 | 0 | `34058b27` |
+| `instagram-orders.csv` | Instagram | 316 | 316 | 0 | `d82e7fe8` |
+
+A read-only check of the stored rows found the same 316 sales in all three imports, and no phone numbers or other unselected columns.
+
+### Limits
+
+- No real shop file has been tested. The sales are public UCI data, the layouts are simulated, and pound prices are read as PKR. Never use the three "UCI test" imports for forecasting.
+- SAFE means the values were read. Validation was not run on these three imports.
+- Section 12.5 of the contract lists what is not built. A returned status with a positive quantity is still only flagged.
+- Self-review only. No independent review.
+
+### Next
+
+A one-page plan for Volume 6 (auto-healing and quarantine), for the owner to approve before any code. Volume 6 is not authorized yet.
