@@ -359,3 +359,5 @@ Step S1.2 of the Standard Sales Format ([`import-mapping-contract.md`](import-ma
 - `sales_channel` is returned with every import source (M1, M2), in `import_source` (S2, S3) and in the confirmed mapping's `source` (M6). It is `null` for a source created before this step.
 - M5 no longer returns `customer_id` in a preview row's `values`.
 - Rollout: apply `submissions 0003` before running this code on a real database.
+
+**Rollout of S1.6 done, 2026-12-29.** The database was backed up, the worker image was rebuilt and `submissions 0003` was applied from the Docker worker. See the [dated record](PROJECT_STATE.md#2026-12-30--standard-sales-format-merged-live-and-closed).

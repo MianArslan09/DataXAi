@@ -78,18 +78,18 @@ dataxai/
 
 ## Status
 
-As of December 29, 2026:
+As of December 30, 2026:
 
 | Part | State |
 | --- | --- |
 | Import (Volume 4, Volume 10a) | On `main`. CSV and Excel uploads, processing in a Docker worker and sealed receipts |
 | Validation (Volume 5) and its screens | On `main` |
 | Sign-in and upload security | On `main` |
-| Shop files with their own column names ([Standard Sales Format](docs/import-mapping-contract.md)) | Accepted, on branch `feat/etl-import-mapping`, not merged yet |
+| Shop files with their own column names ([Standard Sales Format](docs/import-mapping-contract.md)) | On `main` |
 | Auto-healing and quarantine (Volume 6) | Not started. The healing app holds only early groundwork |
 | Forecasting, customer value, anomaly detection, chatbot | Not started. Their screens use demo data |
 
-The shop file format has been tested with invented files and with public UCI sales in three simulated layouts (POS, WhatsApp and Instagram). No real shop file has been tested. There is no direct connection to WhatsApp or Instagram; those orders go into the DataXAi order sheet.
+The shop file format has been tested with invented files and with public UCI sales in three simulated layouts (POS, WhatsApp and Instagram). On December 30 all three were imported on the running system and gave the same 316 sales. No real shop file has been tested. There is no direct connection to WhatsApp or Instagram; those orders go into the DataXAi order sheet.
 
 In an import receipt, `SAFE` means a row was read and its date understood. It does not mean the sale is correct; validation checks that separately. See [project state](docs/PROJECT_STATE.md) for the evidence and [roadmap](docs/PROJECT_ROADMAP.md) for the remaining work.
 

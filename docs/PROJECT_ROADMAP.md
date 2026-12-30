@@ -476,3 +476,12 @@ Next: push `feat/etl-import-mapping`, open one pull request for S1.1 to S1.5, an
 | S1.6 | Accepted 2026-12-29 on quick checks: sales channel, no customer IDs in previews, explicit layout choice |
 
 This closes the two open decisions noted on 2026-12-26. Next: push `feat/etl-import-mapping`, open one pull request for S1.1 to S1.6, merge, rebuild the worker, apply `submissions 0003` and import the three UCI layout files live. No more import features before Volume 6. Each step, and Volume 6 itself, needs the owner's approval.
+
+## 2026-12-30 — Standard Sales Format closed
+
+| Step | Status |
+| --- | --- |
+| S1.1, S1.2, S1.3, S1.5, S1.6 | Accepted, merged through [PR #35](https://github.com/MianArslan09/DataXAi/pull/35) and live |
+| S1.4 | Deferred until a real shop file needs it |
+
+Three simulated shop layouts of the same UCI sales were imported live and gave the same 316 sales. See the [project-state record](PROJECT_STATE.md#2026-12-30--standard-sales-format-merged-live-and-closed). No real shop file has been tested. Next: a one-page plan for Volume 6, which stays closed until the owner authorizes it.
