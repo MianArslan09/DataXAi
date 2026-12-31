@@ -6,7 +6,7 @@ Final Year Project — BS Software Engineering, National University of Modern La
 
 The project aims to detect eight classes of data-quality faults in e-commerce pipelines, repair eligible records, quarantine unresolved cases, and use cleaned data for demand forecasting and customer lifetime value estimation. The [engineering handbook](docs/handbook/) describes the design.
 
-**Team:** M Arslan Ahmad ([@Arslan](https://github.com))
+**Team:** M Arslan Ahmad ([@MianArslan09](https://github.com/MianArslan09))
 **Supervisor:** Mr. Usama Shahzore, Dept. of Software Engineering, NUML Faisalabad
 
 ## Dataset
@@ -24,7 +24,7 @@ data/online_retail_II.xlsx
 ## Quick Start
 
 ```bash
-git clone <your-repo-url> dataxai && cd dataxai
+git clone https://github.com/MianArslan09/DataXAi.git dataxai && cd dataxai
 cp .env.example .env          # set DJANGO_SECRET_KEY, POSTGRES_PASSWORD and the other blank values
 docker compose up -d --build
 docker compose exec web python manage.py createsuperuser
@@ -48,9 +48,36 @@ export DJANGO_SETTINGS_MODULE=config.settings.dev
 
 Requires a local PostgreSQL 16 and Redis 7 instance — see `.env.example` for the expected connection variables, or just use `docker compose up db cache` and point `dev.py` at those.
 
+## Daily use on Windows
+
+For a computer where DataXAi is already set up. The databases and the worker run in Docker; the website runs in two PowerShell windows. The containers do not restart by themselves after Docker or the computer is shut down.
+
+1. Open Docker Desktop, then start the databases and the worker:
+
+   ```powershell
+   docker start dataxai-db-1 dataxai-source_db-1 dataxai-cache-1
+   docker start dataxai-worker-1
+   ```
+
+2. Start the server from the project folder:
+
+   ```powershell
+   .\dataxaienv\Scripts\python.exe manage.py runserver 127.0.0.1:8000
+   ```
+
+3. In a second window, start the screens from the `frontend` folder:
+
+   ```powershell
+   npm.cmd run dev -- --host 127.0.0.1 --port 5173 --strictPort
+   ```
+
+4. Open `http://127.0.0.1:5173` and sign in. Refreshing the page signs you out.
+
+The [frontend README](frontend/README.md) covers first-time setup of the screens.
+
 ## Tech Stack
 
-The integrated frontend uses React 19, TypeScript and Vite. Its demo provider drives eight Admin, Manager and Seller views. API mode connects sign-in, sales file uploads, column matching with a preview, Manager-started processing, sealed import receipts and data validation to Django. Frontend CI checks TypeScript and formatting, builds the production bundle, and runs Playwright regression and screenshot-evidence checks. See the [frontend README](https://github.com/MianArslan09/DataXAi/blob/beecd17edff377dfa19d113b772323e428d9fc26/frontend/README.md) and the [business API gap inventory](https://github.com/MianArslan09/DataXAi/blob/beecd17edff377dfa19d113b772323e428d9fc26/frontend/docs/INTEGRATION.md).
+The integrated frontend uses React 19, TypeScript and Vite. Its demo provider drives eight Admin, Manager and Seller views. API mode connects sign-in, sales file uploads, column matching with a preview, Manager-started processing, sealed import receipts and data validation to Django. Frontend CI checks TypeScript and formatting, builds the production bundle, and runs Playwright regression and screenshot-evidence checks. See the [frontend README](frontend/README.md) and the [business API gap inventory](frontend/docs/INTEGRATION.md).
 
 Backend stack and planned module dependencies:
 
@@ -86,7 +113,7 @@ As of December 30, 2026:
 | Validation (Volume 5) and its screens | On `main` |
 | Sign-in and upload security | On `main` |
 | Shop files with their own column names ([Standard Sales Format](docs/import-mapping-contract.md)) | On `main` |
-| Auto-healing and quarantine (Volume 6) | Not started. The healing app holds only early groundwork |
+| Auto-healing and quarantine (Volume 6) | Next. Being planned; the healing app holds only early groundwork |
 | Forecasting, customer value, anomaly detection, chatbot | Not started. Their screens use demo data |
 
 The shop file format has been tested with invented files and with public UCI sales in three simulated layouts (POS, WhatsApp and Instagram). On December 30 all three were imported on the running system and gave the same 316 sales. No real shop file has been tested. There is no direct connection to WhatsApp or Instagram; those orders go into the DataXAi order sheet.
